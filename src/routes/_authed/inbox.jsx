@@ -3,35 +3,44 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import FolderChip from "@/components/mail/FolderChip";
-import { receivedLabel } from "@/lib/format-date";
-import { listMessages } from "@/lib/server-fns";
+import InboxRow from "@/components/inbox/InboxRow";
+import { fileMessage, getInboxView, markHandled } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_authed/inbox")({
   component: InboxPage,
   head: () => ({ meta: [{ title: "Inbox — Triage" }] }),
 });
 
-const FILTERS = [
-  { id: "all", label: "All" },
-  { id: "reply", label: "Needs reply" },
-  { id: "important", label: "Important" },
-  { id: "filed", label: "Filed" },
+const SEGMENTS = [
+  { id: "all", label: "Everything" },
+  { id: "reply", label: "Needs reply", countKey: "reply" },
+  { id: "important", label: "Important", countKey: "important" },
+  { id: "unsorted", label: "Unsorted", countKey: "unsorted" },
 ];
+
+const SECTIONS = [
+  { id: "reply", title: "Needs reply", note: "Waiting on an answer from you." },
+  { id: "important", title: "Important", note: "Worth reading, with where Triage put it." },
+  { id: "unsorted", title: "Couldn’t be sorted", note: "No folder fit, so Triage left them in the inbox." },
+];
+
+const EMPTY_VIEW = { items: [], counts: {}, folders: [] };
 
 function InboxPage() {
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("all");
-  const [rows, setRows] = useState([]);
+  const [segment, setSegment] = useState("all");
+  const [view, setView] = useState(EMPTY_VIEW);
   const [loading, setLoading] = useState(true);
+  const [openId, setOpenId] = useState(null);
+  const [busyId, setBusyId] = useState(null);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     const timer = setTimeout(() => {
-      listMessages({ data: { filter, query, source: "gmail" } })
+      getInboxView({ data: { query } })
         .then((result) => {
-          if (active) setRows(result);
+          if (active) setView(result);
         })
         .finally(() => {
           if (active) setLoading(false);
@@ -41,15 +50,44 @@ function InboxPage() {
       active = false;
       clearTimeout(timer);
     };
-  }, [filter, query]);
+  }, [query]);
+
+  const refresh = () => getInboxView({ data: { query } }).then(setView);
+
+  const move = async (mail, folder) => {
+    setBusyId(mail.id);
+    try {
+      await fileMessage({ data: { id: mail.id, folder } });
+      await refresh();
+      setOpenId(null);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handled = async (mail) => {
+    setBusyId(mail.id);
+    try {
+      await markHandled({ data: { id: mail.id } });
+      await refresh();
+      setOpenId(null);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const items = view.items ?? [];
+  const counts = view.counts ?? {};
+  const visible = segment === "all" ? items : items.filter((mail) => mail.bucket === segment);
+  const sections = SECTIONS.filter((section) => segment === "all" || section.id === segment);
 
   return (
     <div className="mx-auto max-w-4xl">
       <h1 className="font-display text-[42px] leading-none tracking-tight md:text-[52px]">
-        Gmail
+        Inbox
       </h1>
       <p className="mt-3 text-sm text-muted-foreground">
-        Everything synced from this mailbox, with what Triage decided about it.
+        Only what needs you: replies you owe, important reading, and mail Triage couldn’t place.
       </p>
 
       <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -63,62 +101,76 @@ function InboxPage() {
           />
         </div>
         <div className="flex gap-1 overflow-x-auto rounded-xl border border-border/70 bg-card p-1">
-          {FILTERS.map((item) => (
+          {SEGMENTS.map((item) => (
             <button
               key={item.id}
               type="button"
-              onClick={() => setFilter(item.id)}
+              onClick={() => setSegment(item.id)}
               className={cn(
                 "shrink-0 rounded-lg px-3 py-1.5 text-xs transition-colors",
-                filter === item.id
+                segment === item.id
                   ? "bg-foreground text-background"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
               {item.label}
+              {item.countKey && counts[item.countKey] ? (
+                <span
+                  className={cn(
+                    "ml-1.5 font-mono text-[10px]",
+                    segment === item.id ? "text-background/70" : "text-muted-foreground/70"
+                  )}
+                >
+                  {counts[item.countKey]}
+                </span>
+              ) : null}
             </button>
           ))}
         </div>
       </div>
 
-      <ul className="mt-8 divide-y divide-border/60 border-y border-border/60">
-        {rows.map((mail) => (
-          <li key={mail.id} className="flex items-start gap-4 py-4">
-            <span
-              className={cn(
-                "mt-2 h-1.5 w-1.5 shrink-0 rounded-full",
-                mail.needs_reply ? "bg-[#B4512F]" : "border border-border bg-transparent"
-              )}
-            />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-baseline gap-3">
-                <p className="truncate text-sm font-medium">{mail.from_name}</p>
-                <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">
-                  {receivedLabel(mail.received_at)}
-                </span>
-              </div>
-              <p className="mt-0.5 truncate text-sm text-foreground/85">{mail.subject}</p>
-              <p className="mt-1 truncate text-[13px] text-muted-foreground">
-                {mail.summary || mail.preview}
-              </p>
-              <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                <FolderChip name={mail.folder} />
-                {mail.reason ? (
-                  <span className="text-[11px] text-muted-foreground/80">{mail.reason}</span>
-                ) : null}
-              </div>
+      {loading && items.length === 0 ? (
+        <p className="mt-16 text-center text-sm text-muted-foreground">Reading your inbox…</p>
+      ) : null}
+
+      {!loading && visible.length === 0 ? (
+        <div className="mt-10 rounded-2xl border border-dashed border-border py-14 text-center">
+          <p className="font-display text-2xl">
+            {query ? "Nothing matches that search." : "Your inbox is clear."}
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {query ? "Try a different sender, subject or word." : "No replies owed, nothing unsorted."}
+          </p>
+        </div>
+      ) : null}
+
+      {sections.map((section) => {
+        const rows = visible.filter((mail) => mail.bucket === section.id);
+        if (rows.length === 0) return null;
+        return (
+          <section key={section.id} className="mt-10">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="text-sm font-medium tracking-tight">{section.title}</h2>
+              <span className="font-mono text-[11px] text-muted-foreground">{rows.length}</span>
             </div>
-          </li>
-        ))}
-        {!loading && rows.length === 0 ? (
-          <li className="py-16 text-center text-sm text-muted-foreground">
-            {query ? "Nothing matches that search." : "No mail synced yet — run a sync from Today."}
-          </li>
-        ) : null}
-        {loading && rows.length === 0 ? (
-          <li className="py-16 text-center text-sm text-muted-foreground">Reading your inbox…</li>
-        ) : null}
-      </ul>
+            <p className="mt-1 text-xs text-muted-foreground">{section.note}</p>
+            <ul className="mt-3 border-t border-border/60">
+              {rows.map((mail) => (
+                <InboxRow
+                  key={mail.id}
+                  mail={mail}
+                  folders={view.folders ?? []}
+                  open={openId === mail.id}
+                  busy={busyId === mail.id}
+                  onToggle={() => setOpenId(openId === mail.id ? null : mail.id)}
+                  onMove={(folder) => move(mail, folder)}
+                  onHandled={() => handled(mail)}
+                />
+              ))}
+            </ul>
+          </section>
+        );
+      })}
     </div>
   );
 }

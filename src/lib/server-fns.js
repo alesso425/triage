@@ -443,3 +443,53 @@ export const deleteRule = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ id: z.string() }))
   .handler(async ({ data, context }) => context.getBase44().entities.FolderRule.delete(data.id));
+
+function inboxBucket(mail) {
+  if (mail.needs_reply) return "reply";
+  if (mail.importance === "high") return "important";
+  if ((mail.folder || "Inbox") === "Inbox") return "unsorted";
+  return null;
+}
+
+export const getInboxView = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .validator(z.object({ query: z.string().max(120).optional() }))
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const needle = (data?.query || "").trim();
+
+    const clauses = [
+      { source: "gmail" },
+      { $or: [{ needs_reply: true }, { importance: "high" }, { folder: "Inbox" }] },
+    ];
+    if (needle) {
+      clauses.push({
+        $or: [
+          { subject: { $regex: needle, $options: "i" } },
+          { from_name: { $regex: needle, $options: "i" } },
+          { from_email: { $regex: needle, $options: "i" } },
+        ],
+      });
+    }
+
+    const [page, folders] = await Promise.all([
+      base44.entities.MailMessage.filter({ $and: clauses }, { sort: "-received_at", limit: 200 }),
+      loadFolders(base44),
+    ]);
+
+    const items = (page.items ?? [])
+      .map((mail) => ({ ...mail, bucket: inboxBucket(mail) }))
+      .filter((mail) => mail.bucket);
+
+    return {
+      items,
+      counts: {
+        reply: items.filter((mail) => mail.bucket === "reply").length,
+        important: items.filter((mail) => mail.bucket === "important").length,
+        unsorted: items.filter((mail) => mail.bucket === "unsorted").length,
+      },
+      folders: folders
+        .filter((folder) => (folder.source || "outlook") === "gmail")
+        .map((folder) => ({ name: folder.name, tint: folder.tint || "#8A8A85" })),
+    };
+  });

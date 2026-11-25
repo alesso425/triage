@@ -12,8 +12,11 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Triage — Outlook, organised" },
-      { name: "description", content: "Sort your Outlook inbox into the right folders and see what needs a reply." },
+      { title: "Triage — Your inbox, sorted" },
+      {
+        name: "description",
+        content: "Triage reads your inbox, files the noise into folders and shows you what needs a reply.",
+      },
     ],
     // No icon link: the platform adds the app's logo when serving.
     links: [

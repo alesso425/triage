@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { LayoutDashboard, Inbox, FolderTree } from "lucide-react";
+import { LayoutDashboard, Inbox, FolderTree, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import AccountBadge from "@/components/layout/AccountBadge";
 import { getConnectionState } from "@/lib/server-fns";
@@ -8,6 +8,7 @@ import { getConnectionState } from "@/lib/server-fns";
 const NAV = [
   { to: "/", label: "Today", icon: LayoutDashboard },
   { to: "/inbox", label: "Inbox", icon: Inbox },
+  { to: "/automation", label: "Automation", icon: Zap },
   { to: "/folders", label: "Folders & rules", icon: FolderTree },
 ];
 
@@ -46,7 +47,7 @@ export default function AppShell() {
           Triage<span className="text-[#B4512F]">.</span>
         </Link>
         <p className="mt-2 text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
-          Outlook, organised
+          Email, organised
         </p>
         <nav className="mt-10 flex flex-col gap-1">
           {NAV.map((item) => (

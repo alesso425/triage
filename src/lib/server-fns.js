@@ -1,213 +1,21 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
+import { getGmailConnection } from "@/lib/gmail.server";
+import { getOutlookConnection } from "@/lib/outlook.server";
 import {
-  ensureFolder,
-  fetchAccount,
-  fetchInboxMessages,
-  fetchMailFolders,
-  getOutlookConnection,
-  moveMessage,
-  toMessageRecord,
-} from "@/lib/outlook.server";
-import {
-  ensureGmailLabel,
-  fetchGmailAccount,
-  fetchGmailInboxMessages,
-  fetchGmailLabels,
-  fileGmailMessage,
-  getGmailConnection,
-  toGmailMessageRecord,
-} from "@/lib/gmail.server";
-import { classifyMessages } from "@/lib/triage.server";
-
-const SOURCE_LABELS = { outlook: "Outlook", gmail: "Gmail" };
-
-const SUGGESTED_FOLDERS = ["Clients", "Contracts", "Finance", "Team", "Recruiting", "Newsletters"];
-
-const TINTS = ["#B4512F", "#8A6A2F", "#3F5B4A", "#5B6B8A", "#7A5B7A", "#4F6B63", "#8A8A85"];
-
-function tintFor(name) {
-  let hash = 0;
-  for (let index = 0; index < name.length; index += 1) {
-    hash = (hash * 31 + name.charCodeAt(index)) % 9973;
-  }
-  return TINTS[hash % TINTS.length];
-}
-
-async function getSources(base44) {
-  const [outlook, gmail] = await Promise.all([
-    getOutlookConnection(base44).then(async (connection) =>
-      connection
-        ? {
-            source: "outlook",
-            connection,
-            account: await fetchAccount(connection.accessToken).catch(() => null),
-          }
-        : null
-    ),
-    getGmailConnection(base44).then(async (connection) =>
-      connection
-        ? {
-            source: "gmail",
-            connection,
-            account: await fetchGmailAccount(connection.accessToken).catch(() => null),
-          }
-        : null
-    ),
-  ]);
-  return [outlook, gmail].filter(Boolean);
-}
-
-function sortGmailFirst(sources) {
-  return sources
-    .slice()
-    .sort((a, b) => (a.source === "gmail" ? -1 : b.source === "gmail" ? 1 : 0));
-}
-
-async function loadFolders(base44) {
-  const existing = await base44.entities.MailFolder.list("-created_date", 200);
-  return Array.isArray(existing) ? existing : existing?.items ?? [];
-}
-
-async function isSetupComplete(base44) {
-  const records = await base44.entities.TriageSetup.list("-created_date", 1);
-  const list = Array.isArray(records) ? records : records?.items ?? [];
-  return Boolean(list[0]?.setup_complete);
-}
-
-function matchesRule(record, rule) {
-  const needle = String(rule.match_value || "").toLowerCase().trim();
-  if (!needle) return false;
-  const haystack = [record.from_email, record.from_name, record.subject, record.preview]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
-  return haystack.includes(needle);
-}
-
-async function providerFolders(entry) {
-  const token = entry.connection.accessToken;
-  if (entry.source === "gmail") {
-    const labels = await fetchGmailLabels(token).catch(() => []);
-    return labels.map((label) => ({ id: label.id, name: label.name, count: 0 }));
-  }
-  const folders = await fetchMailFolders(token).catch(() => []);
-  return folders.map((folder) => ({
-    id: folder.id,
-    name: folder.displayName || "",
-    count: folder.totalItemCount || 0,
-  }));
-}
-
-async function ensureProviderFolder(entry, name, cache) {
-  const token = entry.connection.accessToken;
-  if (entry.source === "gmail") {
-    const id = await ensureGmailLabel(token, name, cache);
-    if (id && !cache.some((label) => label.id === id)) cache.push({ id, name });
-    return id;
-  }
-  const id = await ensureFolder(token, name, cache);
-  if (id && !cache.some((folder) => folder.id === id)) cache.push({ id, displayName: name });
-  return id;
-}
-
-async function fileInProvider(entry, record, target, cache) {
-  const token = entry.connection.accessToken;
-  if (entry.source === "gmail") {
-    const labelId = await ensureProviderFolder(entry, target, cache);
-    if (!labelId) return null;
-    await fileGmailMessage(token, record.external_id, labelId);
-    return null;
-  }
-  const folderId = await ensureProviderFolder(entry, target, cache);
-  if (!folderId) return null;
-  const moved = await moveMessage(token, record.external_id, folderId);
-  return moved?.id ? { external_id: moved.id } : null;
-}
-
-async function syncSource(base44, entry, sourceFolders) {
-  const token = entry.connection.accessToken;
-  const folderNames = new Set(sourceFolders.map((folder) => folder.name));
-  const accountEmail = entry.account?.email || "";
-
-  let cache = [];
-  let raw = [];
-
-  if (entry.source === "gmail") {
-    cache = await fetchGmailLabels(token).catch(() => []);
-    for (const folder of sourceFolders) {
-      const exists = cache.some((label) => label.name?.toLowerCase() === folder.name.toLowerCase());
-      if (!exists) await ensureProviderFolder(entry, folder.name, cache);
-    }
-    const labelNames = new Map(cache.map((label) => [label.id, label.name]));
-    const messages = await fetchGmailInboxMessages(token, 30);
-    raw = messages.map((message) => toGmailMessageRecord(message, accountEmail, labelNames));
-  } else {
-    cache = await fetchMailFolders(token).catch(() => []);
-    for (const folder of sourceFolders) {
-      const exists = cache.some(
-        (item) => item.displayName?.toLowerCase() === folder.name.toLowerCase()
-      );
-      if (!exists) await ensureProviderFolder(entry, folder.name, cache);
-    }
-    const folderNamesById = new Map(cache.map((folder) => [folder.id, folder.displayName]));
-    const messages = await fetchInboxMessages(token, 40);
-    raw = messages.map((message) => toMessageRecord(message, folderNamesById, accountEmail));
-  }
-
-  const externalIds = raw.map((record) => record.external_id);
-  const existingPage = externalIds.length
-    ? await base44.entities.MailMessage.filter(
-        { external_id: { $in: externalIds } },
-        { limit: 200 }
-      )
-    : { items: [] };
-  const known = new Set((existingPage.items ?? []).map((record) => record.external_id));
-  const fresh = raw.filter((record) => !known.has(record.external_id));
-  const created = fresh.length ? await base44.entities.MailMessage.bulkCreate(fresh) : [];
-
-  const all = [...created, ...(existingPage.items ?? [])];
-  const pending = all.filter((record) => !record.classified).slice(0, 30);
-  const verdicts = await classifyMessages(base44, pending, [...folderNames]);
-  if (verdicts.length) await base44.entities.MailMessage.bulkUpdate(verdicts);
-
-  const verdictById = new Map(verdicts.map((verdict) => [verdict.id, verdict]));
-  const rulePage = await base44.entities.FolderRule.filter({ enabled: true }, { limit: 100 });
-  const rules = rulePage.items ?? [];
-
-  const folderUpdates = [];
-  const idUpdates = [];
-  const tally = new Map();
-
-  for (const record of all) {
-    const merged = { ...record, ...(verdictById.get(record.id) || {}) };
-    const rule = rules.find((candidate) => matchesRule(merged, candidate));
-    const target = rule ? rule.target_folder : merged.suggested_folder;
-    if (!target || !folderNames.has(target) || merged.folder === target) continue;
-
-    folderUpdates.push({ id: record.id, folder: target });
-    if (rule) tally.set(rule.id, (tally.get(rule.id) || 0) + 1);
-
-    try {
-      const renamed = await fileInProvider(entry, record, target, cache);
-      if (renamed?.external_id) idUpdates.push({ id: record.id, external_id: renamed.external_id });
-    } catch {
-      // a single failed move should not stop the rest of the sync
-    }
-  }
-
-  if (folderUpdates.length) await base44.entities.MailMessage.bulkUpdate(folderUpdates);
-  if (idUpdates.length) await base44.entities.MailMessage.bulkUpdate(idUpdates);
-
-  const ruleUpdates = [...tally].map(([id, increment]) => {
-    const rule = rules.find((candidate) => candidate.id === id);
-    return { id, matched_count: (rule?.matched_count || 0) + increment };
-  });
-  if (ruleUpdates.length) await base44.entities.FolderRule.bulkUpdate(ruleUpdates);
-
-  return { source: entry.source, imported: created.length, classified: verdicts.length, filed: folderUpdates.length };
-}
+  SOURCE_LABELS,
+  SUGGESTED_FOLDERS,
+  ensureProviderFolder,
+  fileInProvider,
+  getSources,
+  isSetupComplete,
+  loadFolders,
+  providerFolders,
+  runSync,
+  sortGmailFirst,
+  tintFor,
+} from "@/lib/mail-core.server";
 
 export const getConnectionState = createServerFn({ method: "GET" })
   .middleware([requireUser])
@@ -253,7 +61,6 @@ export const getDashboard = createServerFn({ method: "GET" })
       ]);
 
     const setupComplete = await isSetupComplete(base44);
-
     const gmailFolders = folders.filter(
       (folder) => (folder.source || "outlook") === "gmail"
     );
@@ -287,35 +94,7 @@ export const getDashboard = createServerFn({ method: "GET" })
 
 export const syncInbox = createServerFn({ method: "POST" })
   .middleware([requireUser])
-  .handler(async ({ context }) => {
-    const base44 = context.getBase44();
-    const sources = await getSources(base44);
-    if (!sources.length) return { connected: false, imported: 0, classified: 0, filed: 0, sources: [] };
-
-    const folders = await loadFolders(base44);
-    if (!folders.length) {
-      return { connected: true, needsSetup: true, imported: 0, classified: 0, filed: 0, sources: [] };
-    }
-
-    let imported = 0;
-    let classified = 0;
-    let filed = 0;
-    const results = [];
-
-    for (const entry of sources) {
-      const sourceFolders = folders.filter(
-        (folder) => (folder.source || "outlook") === entry.source
-      );
-      if (!sourceFolders.length) continue;
-      const result = await syncSource(base44, entry, sourceFolders);
-      imported += result.imported;
-      classified += result.classified;
-      filed += result.filed;
-      results.push(result);
-    }
-
-    return { connected: true, imported, classified, filed, sources: results };
-  });
+  .handler(async ({ context }) => runSync(context.getBase44()));
 
 export const listMessages = createServerFn({ method: "GET" })
   .middleware([requireUser])
@@ -353,6 +132,25 @@ export const listMessages = createServerFn({ method: "GET" })
       limit: 60,
     });
     return page.items ?? [];
+  });
+
+export const getAutomation = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    const base44 = context.getBase44();
+    const where = {
+      source: "gmail",
+      folder: { $ne: "Inbox" },
+      needs_reply: false,
+      importance: { $ne: "high" },
+    };
+
+    const [page, total] = await Promise.all([
+      base44.entities.MailMessage.filter(where, { sort: "-received_at", limit: 60 }),
+      base44.entities.MailMessage.count(where),
+    ]);
+
+    return { items: page.items ?? [], total };
   });
 
 export const fileMessage = createServerFn({ method: "POST" })

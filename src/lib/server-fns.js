@@ -23,13 +23,15 @@ export const getConnectionState = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const sources = await getSources(context.getBase44());
     return {
-      accounts: sortGmailFirst(sources).map((entry) => ({
-        source: entry.source,
-        label: SOURCE_LABELS[entry.source],
-        name: entry.account?.name || "",
-        email: entry.account?.email || "",
-        primary: entry.source === "gmail",
-      })),
+      accounts: sortGmailFirst(sources)
+        .filter((entry) => entry.source === "gmail")
+        .map((entry) => ({
+          source: entry.source,
+          label: SOURCE_LABELS[entry.source],
+          name: entry.account?.name || "",
+          email: entry.account?.email || "",
+          primary: entry.source === "gmail",
+        })),
     };
   });
 

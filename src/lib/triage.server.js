@@ -36,7 +36,15 @@ For every message below decide:
 - importance: "high" if it affects money, contracts, a deadline, a client, a decision or a person waiting on them; "normal" for ordinary work mail; "low" for newsletters, receipts, marketing, notifications.
 - needs_reply: true only if a human is genuinely waiting on a direct answer or decision from the recipient. Newsletters, receipts, FYI notes and automated notifications are false.
 - reason: max 8 words explaining the flag (e.g. "Direct question, deadline Friday", "Receipt, no action").
-- suggested_folder: choose exactly one folder name from this list, based only on the message content: ${folders.join(", ")}.
+- suggested_folder: see the rules below.
+
+The only folders available: ${folders.join(", ")}
+
+Rules for suggested_folder:
+- Choose a folder ONLY when the message clearly belongs to that folder's specific topic, based on who sent it and what it is about.
+- Never pick a folder because it is the closest or the least wrong. If nothing clearly fits, return an empty string "" and the message stays in the inbox.
+- Do not match on a shared generic word. A "security alert" or sign-in notice from Google, Microsoft, Base44 or any other app is not an antivirus-scan folder, and not a folder named after a different product.
+- Copy the folder name exactly as written above.
 
 Reply with JSON only, one entry per message, keeping the same ids.
 

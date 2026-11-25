@@ -97,6 +97,13 @@ export async function fileGmailMessage(accessToken, messageId, labelId) {
   });
 }
 
+export async function unfileGmailMessage(accessToken, messageId, labelId) {
+  return gmailRequest(accessToken, `/messages/${messageId}/modify`, {
+    method: "POST",
+    body: JSON.stringify({ removeLabelIds: [labelId], addLabelIds: ["INBOX"] }),
+  });
+}
+
 export async function renameGmailLabel(accessToken, labelId, name) {
   return gmailRequest(accessToken, `/labels/${labelId}`, {
     method: "PATCH",

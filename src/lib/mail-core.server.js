@@ -15,6 +15,7 @@ import {
   fileGmailMessage,
   getGmailConnection,
   toGmailMessageRecord,
+  unfileGmailMessage,
 } from "@/lib/gmail.server";
 import { classifyMessages } from "@/lib/triage.server";
 
@@ -67,6 +68,10 @@ export async function getSources(base44) {
     ),
   ]);
   return [outlook, gmail].filter(Boolean);
+}
+
+function gmailId(record) {
+  return String(record.external_id || "").replace(/^gmail:/, "");
 }
 
 function pageItems(page) {
@@ -123,7 +128,7 @@ export async function fileInProvider(entry, record, target, cache) {
   if (entry.source === "gmail") {
     const labelId = await ensureProviderFolder(entry, target, cache);
     if (!labelId) return null;
-    await fileGmailMessage(token, record.external_id, labelId);
+    await fileGmailMessage(token, gmailId(record), labelId);
     return null;
   }
   const folderId = await ensureProviderFolder(entry, target, cache);
@@ -182,6 +187,22 @@ async function syncSource(base44, entry, sourceFolders) {
   return { source: entry.source, imported: created.length, ...result };
 }
 
+async function unfileInProvider(entry, record, cache) {
+  const token = entry.connection.accessToken;
+  if (entry.source === "gmail") {
+    const label = cache.find(
+      (item) => item.name?.toLowerCase() === String(record.folder).toLowerCase()
+    );
+    if (!label) return null;
+    await unfileGmailMessage(token, gmailId(record), label.id);
+    return null;
+  }
+  const inbox = cache.find((item) => item.displayName?.toLowerCase() === "inbox");
+  if (!inbox) return null;
+  const moved = await moveMessage(token, record.external_id, inbox.id);
+  return moved?.id ? { external_id: moved.id } : null;
+}
+
 export async function applyAutomation(base44, entry, sourceFolders, messages, cache, reclassify) {
   const folderNames = new Set(sourceFolders.map((folder) => folder.name));
   const candidates = reclassify
@@ -207,14 +228,29 @@ export async function applyAutomation(base44, entry, sourceFolders, messages, ca
     const merged = { ...record, ...(verdictById.get(record.id) || {}) };
     const rule = rules.find((candidate) => matchesRule(merged, candidate));
     const target = rule ? rule.target_folder : merged.suggested_folder;
-    if (!target || !folderNames.has(target) || merged.folder === target) continue;
 
-    folderUpdates.push({ id: record.id, folder: target });
-    if (rule) tally.set(rule.id, (tally.get(rule.id) || 0) + 1);
+    if (!target) {
+      // A full re-run also returns anything that no longer fits a folder to the inbox.
+      if (!reclassify || !merged.folder || merged.folder === "Inbox") continue;
+      try {
+        const restored = await unfileInProvider(entry, merged, cache);
+        if (restored?.external_id) {
+          idUpdates.push({ id: record.id, external_id: restored.external_id });
+        }
+        folderUpdates.push({ id: record.id, folder: "Inbox" });
+      } catch {
+        // leave it where it is if the move back fails
+      }
+      continue;
+    }
+
+    if (!folderNames.has(target) || merged.folder === target) continue;
 
     try {
       const renamed = await fileInProvider(entry, record, target, cache);
       if (renamed?.external_id) idUpdates.push({ id: record.id, external_id: renamed.external_id });
+      folderUpdates.push({ id: record.id, folder: target });
+      if (rule) tally.set(rule.id, (tally.get(rule.id) || 0) + 1);
     } catch {
       // a single failed move should not stop the rest of the sync
     }

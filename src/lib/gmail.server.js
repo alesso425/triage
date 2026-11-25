@@ -104,6 +104,16 @@ export async function unfileGmailMessage(accessToken, messageId, labelId) {
   });
 }
 
+export async function threadHasSentReply(accessToken, messageId, afterMs) {
+  const message = await gmailRequest(accessToken, `/messages/${messageId}?format=minimal`);
+  if (!message?.threadId) return false;
+  const thread = await gmailRequest(accessToken, `/threads/${message.threadId}?format=metadata`);
+  return (thread?.messages ?? []).some(
+    (item) =>
+      (item.labelIds ?? []).includes("SENT") && Number(item.internalDate || 0) > afterMs
+  );
+}
+
 export async function renameGmailLabel(accessToken, labelId, name) {
   return gmailRequest(accessToken, `/labels/${labelId}`, {
     method: "PATCH",

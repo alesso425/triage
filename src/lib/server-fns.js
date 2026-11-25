@@ -7,6 +7,7 @@ import {
   SOURCE_LABELS,
   SUGGESTED_FOLDERS,
   applyAutomation,
+  clearAnsweredReplies,
   ensureProviderFolder,
   fileInProvider,
   getSources,
@@ -456,6 +457,7 @@ export const getInboxView = createServerFn({ method: "GET" })
   .validator(z.object({ query: z.string().max(120).optional() }))
   .handler(async ({ data, context }) => {
     const base44 = context.getBase44();
+    await clearAnsweredReplies(base44);
     const needle = (data?.query || "").trim();
 
     const clauses = [

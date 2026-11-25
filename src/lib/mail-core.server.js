@@ -14,6 +14,7 @@ import {
   fetchGmailLabels,
   fileGmailMessage,
   getGmailConnection,
+  threadHasSentReply,
   toGmailMessageRecord,
   unfileGmailMessage,
 } from "@/lib/gmail.server";
@@ -268,6 +269,40 @@ export async function applyAutomation(base44, entry, sourceFolders, messages, ca
   return { classified: verdicts.length, filed: folderUpdates.length };
 }
 
+export async function clearAnsweredReplies(base44, limit = 25) {
+  const gmail = (await getSources(base44)).find((entry) => entry.source === "gmail");
+  if (!gmail?.connection?.accessToken) return 0;
+
+  const page = await base44.entities.MailMessage.filter(
+    { source: "gmail", needs_reply: true },
+    { sort: "-received_at", limit }
+  );
+  const candidates = page.items ?? [];
+
+  const checks = await Promise.all(
+    candidates.map(async (mail) => {
+      const id = String(mail.external_id || "").replace(/^gmail:/, "");
+      const after = new Date(mail.received_at || 0).getTime();
+      if (!id || !after) return null;
+      const answered = await threadHasSentReply(
+        gmail.connection.accessToken,
+        id,
+        after
+      ).catch(() => false);
+      return answered ? mail.id : null;
+    })
+  );
+
+  const answeredIds = checks.filter(Boolean);
+  if (answeredIds.length) {
+    await base44.entities.MailMessage.updateMany(
+      { id: { $in: answeredIds } },
+      { $set: { needs_reply: false } }
+    );
+  }
+  return answeredIds.length;
+}
+
 export async function runSync(base44) {
   const sources = await getSources(base44);
   if (!sources.length) {
@@ -303,5 +338,7 @@ export async function runSync(base44) {
     results.push(result);
   }
 
-  return { connected: true, imported, classified, filed, sources: results };
+  const answered = await clearAnsweredReplies(base44);
+
+  return { connected: true, imported, classified, filed, answered, sources: results };
 }

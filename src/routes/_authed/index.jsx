@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -25,6 +25,7 @@ const EMPTY = {
 };
 
 function TodayPage() {
+  const navigate = useNavigate();
   const [state, setState] = useState(EMPTY);
   const [syncing, setSyncing] = useState(false);
   const [note, setNote] = useState("");
@@ -32,8 +33,12 @@ function TodayPage() {
 
   const load = useCallback(async () => {
     const data = await getDashboard();
+    if (data.setupComplete === false) {
+      navigate({ to: "/setup", replace: true });
+      return;
+    }
     setState({ loading: false, ...data });
-  }, []);
+  }, [navigate]);
 
   useEffect(() => {
     load().catch(() => setState((prev) => ({ ...prev, loading: false })));
@@ -44,6 +49,10 @@ function TodayPage() {
     setNote("");
     try {
       const result = await syncInbox();
+      if (result.needsSetup) {
+        navigate({ to: "/setup", replace: true });
+        return;
+      }
       await load();
       setNote(
         result.connected

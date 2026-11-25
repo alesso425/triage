@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { Plus, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -58,9 +58,15 @@ function FoldersPage() {
         Folders & rules
       </h1>
       <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
-        These folders are created in your Outlook mailbox. Rules decide what gets moved on every
-        sync — anything they don’t claim is sorted by Triage’s own reading.
+        Triage files every message into these folders by itself. A rule below always wins — anything
+        it doesn’t claim is sorted by Triage’s own reading.
       </p>
+      <Link
+        to="/setup"
+        className="mt-4 inline-flex items-center gap-1.5 text-[12px] text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-foreground"
+      >
+        Change which folders Triage uses
+      </Link>
 
       <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {folders.map((folder) => (

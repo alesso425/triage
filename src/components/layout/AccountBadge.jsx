@@ -20,7 +20,14 @@ export default function AccountBadge({ accounts = [] }) {
                 style={{ backgroundColor: TONES[account.source] || "#8A8A85" }}
               />
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium leading-tight">{account.label}</p>
+                <p className="flex items-center gap-1.5 truncate text-sm font-medium leading-tight">
+                  {account.label}
+                  {account.primary ? (
+                    <span className="rounded-full bg-secondary px-1.5 py-0.5 text-[9px] uppercase tracking-[0.12em] text-muted-foreground">
+                      Focus
+                    </span>
+                  ) : null}
+                </p>
                 <p className="truncate text-[11px] text-muted-foreground">
                   {account.email || "linked"}
                 </p>

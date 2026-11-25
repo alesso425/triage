@@ -4,7 +4,6 @@ import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import FolderChip from "@/components/mail/FolderChip";
-import SourceBadge from "@/components/mail/SourceBadge";
 import { receivedLabel } from "@/lib/format-date";
 import { listMessages } from "@/lib/server-fns";
 
@@ -20,8 +19,14 @@ const FILTERS = [
   { id: "filed", label: "Filed" },
 ];
 
+const SOURCES = [
+  { id: "gmail", label: "Gmail" },
+  { id: "outlook", label: "Outlook" },
+];
+
 function InboxPage() {
   const [query, setQuery] = useState("");
+  const [source, setSource] = useState("gmail");
   const [filter, setFilter] = useState("all");
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -30,7 +35,7 @@ function InboxPage() {
     let active = true;
     setLoading(true);
     const timer = setTimeout(() => {
-      listMessages({ data: { filter, query } })
+      listMessages({ data: { filter, query, source } })
         .then((result) => {
           if (active) setRows(result);
         })
@@ -42,13 +47,15 @@ function InboxPage() {
       active = false;
       clearTimeout(timer);
     };
-  }, [filter, query]);
+  }, [filter, query, source]);
 
   return (
     <div className="mx-auto max-w-4xl">
-      <h1 className="font-display text-[42px] leading-none tracking-tight md:text-[52px]">Inbox</h1>
+      <h1 className="font-display text-[42px] leading-none tracking-tight md:text-[52px]">
+        {source === "gmail" ? "Gmail" : "Outlook"}
+      </h1>
       <p className="mt-3 text-sm text-muted-foreground">
-        Everything synced, with what Triage decided about it.
+        Everything synced from this mailbox, with what Triage decided about it.
       </p>
 
       <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -60,6 +67,23 @@ function InboxPage() {
             placeholder="Search sender, subject or body"
             className="h-11 rounded-xl border-border/70 bg-card pl-10 text-sm"
           />
+        </div>
+        <div className="flex gap-1 rounded-xl border border-border/70 bg-card p-1">
+          {SOURCES.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setSource(item.id)}
+              className={cn(
+                "shrink-0 rounded-lg px-3 py-1.5 text-xs transition-colors",
+                source === item.id
+                  ? "bg-foreground text-background"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
         <div className="flex gap-1 overflow-x-auto rounded-xl border border-border/70 bg-card p-1">
           {FILTERS.map((item) => (
@@ -101,7 +125,6 @@ function InboxPage() {
                 {mail.summary || mail.preview}
               </p>
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                <SourceBadge source={mail.source} />
                 <FolderChip name={mail.folder} />
                 {mail.reason ? (
                   <span className="text-[11px] text-muted-foreground/80">{mail.reason}</span>

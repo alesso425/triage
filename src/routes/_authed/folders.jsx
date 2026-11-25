@@ -62,8 +62,9 @@ function FoldersPage() {
         Folders & rules
       </h1>
       <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
-        Triage files every message into these folders by itself. A rule below always wins — anything
-        it doesn’t claim is sorted by Triage’s own reading.
+        Triage files every Gmail message into these labels by itself. A rule below always wins —
+        anything it doesn’t claim is sorted by Triage’s own reading. Your Outlook folders keep
+        syncing in the background.
       </p>
       <Link
         to="/setup"

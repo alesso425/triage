@@ -59,6 +59,12 @@ async function getSources(base44) {
   return [outlook, gmail].filter(Boolean);
 }
 
+function sortGmailFirst(sources) {
+  return sources
+    .slice()
+    .sort((a, b) => (a.source === "gmail" ? -1 : b.source === "gmail" ? 1 : 0));
+}
+
 async function loadFolders(base44) {
   const existing = await base44.entities.MailFolder.list("-created_date", 200);
   return Array.isArray(existing) ? existing : existing?.items ?? [];
@@ -208,11 +214,12 @@ export const getConnectionState = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const sources = await getSources(context.getBase44());
     return {
-      accounts: sources.map((entry) => ({
+      accounts: sortGmailFirst(sources).map((entry) => ({
         source: entry.source,
         label: SOURCE_LABELS[entry.source],
         name: entry.account?.name || "",
         email: entry.account?.email || "",
+        primary: entry.source === "gmail",
       })),
     };
   });
@@ -222,53 +229,52 @@ export const getDashboard = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const base44 = context.getBase44();
     const sources = await getSources(base44);
+    const gmailLinked = sources.some((entry) => entry.source === "gmail");
 
     const [replyPage, trackedPage, replyCount, trackedCount, total, filed, folders] =
       await Promise.all([
         base44.entities.MailMessage.filter(
-          { needs_reply: true },
+          { source: "gmail", needs_reply: true },
           { sort: "-received_at", limit: 12 }
         ),
         base44.entities.MailMessage.filter(
-          { needs_reply: false, importance: "high" },
+          { source: "gmail", needs_reply: false, importance: "high" },
           { sort: "-received_at", limit: 6 }
         ),
-        base44.entities.MailMessage.count({ needs_reply: true }),
-        base44.entities.MailMessage.count({ needs_reply: false, importance: "high" }),
-        base44.entities.MailMessage.count({}),
-        base44.entities.MailMessage.count({ folder: { $ne: "Inbox" } }),
+        base44.entities.MailMessage.count({ source: "gmail", needs_reply: true }),
+        base44.entities.MailMessage.count({
+          source: "gmail",
+          needs_reply: false,
+          importance: "high",
+        }),
+        base44.entities.MailMessage.count({ source: "gmail" }),
+        base44.entities.MailMessage.count({ source: "gmail", folder: { $ne: "Inbox" } }),
         loadFolders(base44),
       ]);
 
     const setupComplete = await isSetupComplete(base44);
 
-    const counts = new Map();
-    for (const folder of folders) {
-      const key = folder.name;
-      const count = await base44.entities.MailMessage.count({ folder: folder.name });
-      counts.set(key, (counts.get(key) || 0) + count);
-    }
-    const seen = new Set();
-    const folderList = folders
-      .filter((folder) => {
-        if (seen.has(folder.name)) return false;
-        seen.add(folder.name);
-        return true;
-      })
-      .map((folder) => ({
+    const gmailFolders = folders.filter(
+      (folder) => (folder.source || "outlook") === "gmail"
+    );
+
+    const folderList = [];
+    for (const folder of gmailFolders) {
+      folderList.push({
         name: folder.name,
         tint: folder.tint || "#8A8A85",
-        count: counts.get(folder.name) || 0,
-      }));
+        count: await base44.entities.MailMessage.count({
+          folder: folder.name,
+          source: "gmail",
+        }),
+      });
+    }
 
-    const missingAccounts = sources
-      .filter(
-        (entry) => !folders.some((folder) => (folder.source || "outlook") === entry.source)
-      )
-      .map((entry) => SOURCE_LABELS[entry.source]);
+    const missingAccounts =
+      gmailLinked && gmailFolders.length === 0 ? [SOURCE_LABELS.gmail] : [];
 
     return {
-      connected: sources.length > 0,
+      connected: gmailLinked,
       accounts: sources.map((entry) => entry.source),
       missingAccounts,
       setupComplete,
@@ -329,7 +335,7 @@ export const listMessages = createServerFn({ method: "GET" })
     if (filter === "reply") conditions.push({ needs_reply: true });
     if (filter === "important") conditions.push({ importance: "high" });
     if (filter === "filed") conditions.push({ folder: { $ne: "Inbox" } });
-    if (data?.source) conditions.push({ source: data.source });
+    conditions.push({ source: data?.source || "gmail" });
     if (needle) {
       conditions.push({
         $or: [
@@ -513,10 +519,11 @@ export const getFolders = createServerFn({ method: "GET" })
     );
 
     return {
-      accounts: sources.map((entry) => ({
+      accounts: sortGmailFirst(sources).map((entry) => ({
         source: entry.source,
         label: SOURCE_LABELS[entry.source],
         email: entry.account?.email || "",
+        primary: entry.source === "gmail",
       })),
       folders: withCounts,
       rules: Array.isArray(rulePage) ? rulePage : rulePage?.items ?? [],

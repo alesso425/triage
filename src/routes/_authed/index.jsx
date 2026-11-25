@@ -58,7 +58,7 @@ function TodayPage() {
       setNote(
         result.connected
           ? `Read ${result.imported} new · sorted ${result.classified} · filed ${result.filed}`
-          : "Outlook isn’t linked yet."
+          : "Gmail isn’t linked yet."
       );
     } catch {
       setNote("Sync didn’t finish. Try again in a moment.");
@@ -95,7 +95,7 @@ function TodayPage() {
             {format(today, "EEEE d MMMM")}
           </p>
           <h1 className="mt-3 font-display text-[42px] leading-[1.02] tracking-tight md:text-[56px]">
-            Your inbox, sorted.
+            Your Gmail, sorted.
           </h1>
         </div>
         <button
@@ -112,7 +112,7 @@ function TodayPage() {
       <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
         {connected
           ? `${stats.replies} messages want an answer, ${stats.tracked} need watching. Everything else is already in its folder.`
-          : "Link Outlook and Triage will read the last 50 messages, decide what needs you and file the rest."}
+          : "Link Gmail and Triage will read your inbox, decide what needs you and file the rest."}
       </p>
       {note ? <p className="mt-3 text-xs text-[#3F5B4A]">{note}</p> : null}
 
@@ -135,7 +135,7 @@ function TodayPage() {
           <p className="mt-1 text-sm text-muted-foreground">
             {connected
               ? "Press Sync inbox to pull your most recent messages."
-              : "Approve the Microsoft connection when you’re ready, then sync — nothing is read until then."}
+              : "Approve the Google connection when you’re ready, then sync — nothing is read until then."}
           </p>
         </div>
       ) : (

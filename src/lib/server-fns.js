@@ -1,11 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
-import { getGmailConnection } from "@/lib/gmail.server";
-import { getOutlookConnection } from "@/lib/outlook.server";
+import { fetchGmailLabels, getGmailConnection, renameGmailLabel } from "@/lib/gmail.server";
+import { getOutlookConnection, renameOutlookFolder } from "@/lib/outlook.server";
 import {
   SOURCE_LABELS,
   SUGGESTED_FOLDERS,
+  applyAutomation,
   ensureProviderFolder,
   fileInProvider,
   getSources,
@@ -187,6 +188,89 @@ export const markHandled = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) =>
     context.getBase44().entities.MailMessage.update(data.id, { needs_reply: false })
   );
+
+export const rerunAutomation = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    const base44 = context.getBase44();
+    const sources = await getSources(base44);
+    const gmail = sources.find((entry) => entry.source === "gmail");
+    if (!gmail) return { error: "Gmail isn’t linked yet." };
+
+    const folders = (await loadFolders(base44)).filter(
+      (folder) => (folder.source || "outlook") === "gmail"
+    );
+    if (!folders.length) return { needsSetup: true };
+
+    const page = await base44.entities.MailMessage.filter(
+      { source: "gmail" },
+      { sort: "-received_at", limit: 100 }
+    );
+    const messages = page.items ?? [];
+    if (!messages.length) return { scanned: 0, classified: 0, filed: 0 };
+
+    const cache = await fetchGmailLabels(gmail.connection.accessToken).catch(() => []);
+    const result = await applyAutomation(base44, gmail, folders, messages, cache, true);
+    return { scanned: messages.length, ...result };
+  });
+
+export const renameFolder = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string(), name: z.string().min(1).max(40) }))
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const record = await base44.entities.MailFolder.get(data.id);
+    const nextName = data.name.trim();
+    if (!nextName || nextName === record.name) return record;
+
+    const source = record.source || "outlook";
+    const connection =
+      source === "gmail"
+        ? await getGmailConnection(base44)
+        : await getOutlookConnection(base44);
+
+    if (connection && record.external_id) {
+      if (source === "gmail") {
+        await renameGmailLabel(connection.accessToken, record.external_id, nextName);
+      } else {
+        await renameOutlookFolder(connection.accessToken, record.external_id, nextName);
+      }
+    }
+
+    await base44.entities.MailMessage.updateMany(
+      { source, folder: record.name },
+      { $set: { folder: nextName } }
+    );
+
+    return base44.entities.MailFolder.update(data.id, { name: nextName });
+  });
+
+export const getFolderInbox = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string() }))
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const folder = await base44.entities.MailFolder.get(data.id).catch((error) => {
+      if (error?.status === 404) return null;
+      throw error;
+    });
+    if (!folder) return null;
+
+    const source = folder.source || "outlook";
+    const [page, total] = await Promise.all([
+      base44.entities.MailMessage.filter(
+        { source, folder: folder.name },
+        { sort: "-received_at", limit: 60 }
+      ),
+      base44.entities.MailMessage.count({ source, folder: folder.name }),
+    ]);
+
+    return {
+      folder: { id: folder.id, name: folder.name, source, tint: folder.tint || "#8A8A85" },
+      items: page.items ?? [],
+      total,
+    };
+  });
 
 export const getSetupState = createServerFn({ method: "GET" })
   .middleware([requireUser])

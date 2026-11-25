@@ -97,6 +97,13 @@ export async function fileGmailMessage(accessToken, messageId, labelId) {
   });
 }
 
+export async function renameGmailLabel(accessToken, labelId, name) {
+  return gmailRequest(accessToken, `/labels/${labelId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ name }),
+  });
+}
+
 export function toGmailMessageRecord(message, accountEmail, labelNames) {
   const headers = message.payload?.headers ?? [];
   const sender = parseSender(headerValue(headers, "From"));

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { LayoutDashboard, Inbox, FolderTree, Zap } from "lucide-react";
+import { LayoutDashboard, Inbox, Folder, SlidersHorizontal, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import AccountBadge from "@/components/layout/AccountBadge";
 import { getConnectionState } from "@/lib/server-fns";
@@ -9,7 +9,8 @@ const NAV = [
   { to: "/", label: "Today", icon: LayoutDashboard },
   { to: "/inbox", label: "Inbox", icon: Inbox },
   { to: "/automation", label: "Automation", icon: Zap },
-  { to: "/folders", label: "Folders & rules", icon: FolderTree },
+  { to: "/folders", label: "Folders", icon: Folder },
+  { to: "/rules", label: "Rules", icon: SlidersHorizontal },
 ];
 
 function NavItem({ item, active }) {
@@ -51,7 +52,7 @@ export default function AppShell() {
         </p>
         <nav className="mt-10 flex flex-col gap-1">
           {NAV.map((item) => (
-            <NavItem key={item.to} item={item} active={pathname === item.to} />
+            <NavItem key={item.to} item={item} active={pathname === item.to || (item.to !== "/" && pathname.startsWith(item.to + "/"))} />
           ))}
         </nav>
         <div className="mt-auto pt-8">
@@ -73,7 +74,7 @@ export default function AppShell() {
           </div>
           <nav className="-mx-1 mt-4 flex gap-1 overflow-x-auto pb-2">
             {NAV.map((item) => (
-              <NavItem key={item.to} item={item} active={pathname === item.to} />
+              <NavItem key={item.to} item={item} active={pathname === item.to || (item.to !== "/" && pathname.startsWith(item.to + "/"))} />
             ))}
           </nav>
         </header>

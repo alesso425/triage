@@ -66,6 +66,13 @@ export async function moveMessage(accessToken, messageId, folderId) {
   });
 }
 
+export async function renameOutlookFolder(accessToken, folderId, name) {
+  return graphRequest(accessToken, `/me/mailFolders/${folderId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ displayName: name }),
+  });
+}
+
 export function toMessageRecord(message, folderNames, accountEmail) {
   const sender = message.from?.emailAddress ?? {};
   return {

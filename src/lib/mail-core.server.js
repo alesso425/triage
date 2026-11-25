@@ -177,18 +177,33 @@ async function syncSource(base44, entry, sourceFolders) {
   const created = fresh.length ? await base44.entities.MailMessage.bulkCreate(fresh) : [];
 
   const all = [...created, ...existing];
-  const pending = all.filter((record) => !record.classified).slice(0, 30);
-  const verdicts = await classifyMessages(base44, pending, [...folderNames]);
+  const result = await applyAutomation(base44, entry, sourceFolders, all, cache, false);
+
+  return { source: entry.source, imported: created.length, ...result };
+}
+
+export async function applyAutomation(base44, entry, sourceFolders, messages, cache, reclassify) {
+  const folderNames = new Set(sourceFolders.map((folder) => folder.name));
+  const candidates = reclassify
+    ? messages
+    : messages.filter((record) => !record.classified);
+  const pending = candidates.slice(0, 30);
+
+  const verdicts = pending.length
+    ? await classifyMessages(base44, pending, [...folderNames])
+    : [];
   if (verdicts.length) await base44.entities.MailMessage.bulkUpdate(verdicts);
 
   const verdictById = new Map(verdicts.map((verdict) => [verdict.id, verdict]));
-  const rules = pageItems(await base44.entities.FolderRule.filter({ enabled: true }, { limit: 100 }));
+  const rules = pageItems(
+    await base44.entities.FolderRule.filter({ enabled: true }, { limit: 100 })
+  );
 
   const folderUpdates = [];
   const idUpdates = [];
   const tally = new Map();
 
-  for (const record of all) {
+  for (const record of messages) {
     const merged = { ...record, ...(verdictById.get(record.id) || {}) };
     const rule = rules.find((candidate) => matchesRule(merged, candidate));
     const target = rule ? rule.target_folder : merged.suggested_folder;
@@ -214,12 +229,7 @@ async function syncSource(base44, entry, sourceFolders) {
   });
   if (ruleUpdates.length) await base44.entities.FolderRule.bulkUpdate(ruleUpdates);
 
-  return {
-    source: entry.source,
-    imported: created.length,
-    classified: verdicts.length,
-    filed: folderUpdates.length,
-  };
+  return { classified: verdicts.length, filed: folderUpdates.length };
 }
 
 export async function runSync(base44) {

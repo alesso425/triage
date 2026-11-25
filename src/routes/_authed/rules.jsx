@@ -1,26 +1,26 @@
 import { useCallback, useEffect, useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { Plus, X } from "lucide-react";
+import { createFileRoute } from "@tanstack/react-router";
+import { Plus, RefreshCw, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { deleteRule, getFolders, saveRule, toggleRule } from "@/lib/server-fns";
+import { deleteRule, getFolders, rerunAutomation, saveRule, toggleRule } from "@/lib/server-fns";
 
-export const Route = createFileRoute("/_authed/folders")({
-  component: FoldersPage,
-  head: () => ({ meta: [{ title: "Folders & rules — Triage" }] }),
+export const Route = createFileRoute("/_authed/rules")({
+  component: RulesPage,
+  head: () => ({ meta: [{ title: "Rules — Triage" }] }),
 });
 
-function FoldersPage() {
-  const [accounts, setAccounts] = useState([]);
+function RulesPage() {
   const [folders, setFolders] = useState([]);
   const [rules, setRules] = useState([]);
   const [matchValue, setMatchValue] = useState("");
   const [target, setTarget] = useState("");
   const [busy, setBusy] = useState(false);
+  const [rerunning, setRerunning] = useState(false);
+  const [note, setNote] = useState("");
 
   const load = useCallback(async () => {
     const data = await getFolders();
-    setAccounts(data.accounts);
     setFolders(data.folders);
     setRules(data.rules);
     setTarget((current) => current || data.folders[0]?.name || "");
@@ -54,80 +54,67 @@ function FoldersPage() {
     await deleteRule({ data: { id: rule.id } });
   };
 
+  const rerun = async () => {
+    setRerunning(true);
+    setNote("");
+    try {
+      const result = await rerunAutomation();
+      if (result.error) {
+        setNote(result.error);
+      } else if (result.needsSetup) {
+        setNote("Choose your Gmail folders first.");
+      } else {
+        setNote(
+          `Re-read ${result.scanned} messages · sorted ${result.classified} · filed ${result.filed}`
+        );
+        await load();
+      }
+    } catch {
+      setNote("That didn’t finish. Try again in a moment.");
+    } finally {
+      setRerunning(false);
+    }
+  };
+
   const folderNames = [...new Set(folders.map((folder) => folder.name))];
 
   return (
     <div className="mx-auto max-w-4xl">
-      <h1 className="font-display text-[42px] leading-none tracking-tight md:text-[52px]">
-        Folders & rules
-      </h1>
+      <h1 className="font-display text-[42px] leading-none tracking-tight md:text-[52px]">Rules</h1>
       <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
-        Triage files every Gmail message into these labels by itself. A rule below always wins —
-        anything it doesn’t claim is sorted by Triage’s own reading. Your Outlook folders keep
-        syncing in the background.
+        A rule always wins — anything it doesn’t claim is sorted by Triage’s own reading.
       </p>
-      <Link
-        to="/setup"
-        className="mt-4 inline-flex items-center gap-1.5 text-[12px] text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-foreground"
-      >
-        Change which folders Triage uses
-      </Link>
 
-      {accounts.map((account) => {
-        const owned = folders.filter((folder) => folder.source === account.source);
-        return (
-          <section key={account.source} className="mt-10">
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="font-display text-[24px] leading-none">{account.label}</h2>
-              <span className="truncate font-mono text-[11px] text-muted-foreground">
-                {account.email}
-              </span>
-            </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {owned.map((folder) => (
-                <div
-                  key={folder.id}
-                  className="rounded-2xl border border-border/60 bg-card px-5 py-4"
-                >
-                  <div className="flex items-center gap-2">
-                    <span
-                      className="h-1.5 w-1.5 rounded-full"
-                      style={{ backgroundColor: folder.tint }}
-                    />
-                    <p className="truncate text-sm font-medium">{folder.name}</p>
-                  </div>
-                  <p className="mt-3 font-display text-[28px] leading-none">{folder.count}</p>
-                  <p className="mt-1 text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
-                    messages
-                  </p>
-                </div>
-              ))}
-              {owned.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  No folders chosen for this mailbox yet.
-                </p>
-              ) : null}
-            </div>
-          </section>
-        );
-      })}
-
-      {folders.length === 0 ? (
-        <p className="mt-8 text-sm text-muted-foreground">
-          Folders appear once you choose them in the setup screen.
-        </p>
-      ) : null}
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border/70 bg-card px-6 py-5">
+        <div>
+          <p className="text-sm font-medium">Re-run the automation</p>
+          <p className="mt-1 max-w-md text-[13px] leading-relaxed text-muted-foreground">
+            Once you’ve set new rules, re-read every message Triage has scanned and sort the whole
+            account again.
+          </p>
+          {note ? <p className="mt-2 text-xs text-[#3F5B4A]">{note}</p> : null}
+        </div>
+        <button
+          type="button"
+          onClick={rerun}
+          disabled={rerunning}
+          className="inline-flex items-center gap-2 rounded-full bg-foreground px-4 py-2.5 text-xs text-background transition-opacity hover:opacity-85 disabled:opacity-50"
+        >
+          <RefreshCw
+            className={cn("h-3.5 w-3.5", rerunning && "animate-spin")}
+            strokeWidth={2}
+          />
+          {rerunning ? "Re-running" : "Re-run automation"}
+        </button>
+      </div>
 
       <section className="mt-12">
         <div className="flex items-baseline justify-between">
-          <h2 className="font-display text-[26px] leading-none">Rules</h2>
+          <h2 className="font-display text-[26px] leading-none">Your rules</h2>
           <span className="font-mono text-[11px] text-muted-foreground">
             {rules.filter((rule) => rule.enabled).length} active
           </span>
         </div>
-        <p className="mt-2 text-[13px] text-muted-foreground">
-          Rules apply to both mailboxes.
-        </p>
 
         <ul className="mt-4 divide-y divide-border/60 border-y border-border/60">
           {rules.map((rule) => (

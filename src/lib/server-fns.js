@@ -67,15 +67,16 @@ export const getDashboard = createServerFn({ method: "GET" })
 
     const folderList = [];
     for (const folder of gmailFolders) {
-      folderList.push({
-        name: folder.name,
-        tint: folder.tint || "#8A8A85",
-        count: await base44.entities.MailMessage.count({
-          folder: folder.name,
-          source: "gmail",
-        }),
+      const count = await base44.entities.MailMessage.count({
+        folder: folder.name,
+        source: "gmail",
       });
+      if (count > 0) {
+        folderList.push({ name: folder.name, tint: folder.tint || "#8A8A85", count });
+      }
     }
+    folderList.sort((a, b) => b.count - a.count);
+    folderList.splice(6);
 
     const missingAccounts =
       gmailLinked && gmailFolders.length === 0 ? [SOURCE_LABELS.gmail] : [];

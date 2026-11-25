@@ -1,10 +1,22 @@
 export default function FolderGlance({ folders }) {
-  const max = Math.max(...folders.map((f) => f.count), 1);
+  if (folders.length === 0) {
+    return (
+      <section>
+        <h2 className="font-display text-[26px] leading-none">Where mail lands</h2>
+        <p className="mt-2 text-[13px] text-muted-foreground">Busiest folders first.</p>
+        <p className="mt-4 rounded-2xl border border-dashed border-border px-4 py-8 text-center text-[13px] text-muted-foreground">
+          Nothing filed yet.
+        </p>
+      </section>
+    );
+  }
+
+  const max = Math.max(...folders.map((folder) => folder.count), 1);
 
   return (
     <section>
       <h2 className="font-display text-[26px] leading-none">Where mail lands</h2>
-      <p className="mt-2 text-[13px] text-muted-foreground">Folders this month.</p>
+      <p className="mt-2 text-[13px] text-muted-foreground">Busiest folders first.</p>
       <ul className="mt-4 space-y-3.5">
         {folders.map((folder) => (
           <li key={folder.name}>

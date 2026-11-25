@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
 import InboxRow from "@/components/inbox/InboxRow";
@@ -14,7 +14,7 @@ const SEGMENTS = [
   { id: "all", label: "Everything" },
   { id: "reply", label: "Needs reply", countKey: "reply" },
   { id: "important", label: "Important", countKey: "important" },
-  { id: "unsorted", label: "Unsorted", countKey: "unsorted" },
+  { id: "unsorted", label: "Unsorted", countKey: "unsorted", separated: true },
 ];
 
 const SECTIONS = [
@@ -104,29 +104,33 @@ function InboxPage() {
 
       <div className="mt-8 flex gap-1 overflow-x-auto rounded-xl border border-border/70 bg-card p-1 sm:w-fit">
         {SEGMENTS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setSegment(item.id)}
-            className={cn(
-              "shrink-0 rounded-lg px-3 py-1.5 text-xs transition-colors",
-              segment === item.id
-                ? "bg-foreground text-background"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            {item.label}
-            {item.countKey && counts[item.countKey] ? (
-              <span
-                className={cn(
-                  "ml-1.5 font-mono text-[10px]",
-                  segment === item.id ? "text-background/70" : "text-muted-foreground/70"
-                )}
-              >
-                {counts[item.countKey]}
-              </span>
+          <Fragment key={item.id}>
+            {item.separated ? (
+              <span aria-hidden className="mx-1.5 w-px shrink-0 self-stretch bg-border" />
             ) : null}
-          </button>
+            <button
+              type="button"
+              onClick={() => setSegment(item.id)}
+              className={cn(
+                "shrink-0 rounded-lg px-3 py-1.5 text-xs transition-colors",
+                segment === item.id
+                  ? "bg-foreground text-background"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {item.label}
+              {item.countKey && counts[item.countKey] ? (
+                <span
+                  className={cn(
+                    "ml-1.5 font-mono text-[10px]",
+                    segment === item.id ? "text-background/70" : "text-muted-foreground/70"
+                  )}
+                >
+                  {counts[item.countKey]}
+                </span>
+              ) : null}
+            </button>
+          </Fragment>
         ))}
       </div>
 

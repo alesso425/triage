@@ -127,9 +127,13 @@ function TodayPage() {
 
       {isEmpty ? (
         <div className="mt-10 rounded-2xl border border-dashed border-border px-6 py-14 text-center">
-          <p className="font-display text-2xl">No mail read yet.</p>
+          <p className="font-display text-2xl">
+            {connected ? "No mail read yet." : "Your mailbox isn’t linked."}
+          </p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Press Sync inbox to pull your most recent messages.
+            {connected
+              ? "Press Sync inbox to pull your most recent messages."
+              : "Approve the Microsoft connection when you’re ready, then sync — nothing is read until then."}
           </p>
         </div>
       ) : (

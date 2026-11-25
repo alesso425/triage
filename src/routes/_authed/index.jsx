@@ -8,6 +8,7 @@ import ReplyQueue from "@/components/dashboard/ReplyQueue";
 import TrackedList from "@/components/dashboard/TrackedList";
 import FolderGlance from "@/components/dashboard/FolderGlance";
 import ConnectPrompt from "@/components/dashboard/ConnectPrompt";
+import SetupPrompt from "@/components/dashboard/SetupPrompt";
 import { fileMessage, getDashboard, markHandled, syncInbox } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_authed/")({
@@ -116,6 +117,7 @@ function TodayPage() {
       {note ? <p className="mt-3 text-xs text-[#3F5B4A]">{note}</p> : null}
 
       {!connected && !loading ? <ConnectPrompt /> : null}
+      {state.missingAccounts?.length ? <SetupPrompt accounts={state.missingAccounts} /> : null}
 
       <StatStrip
         items={[

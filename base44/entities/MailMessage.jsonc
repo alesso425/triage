@@ -2,7 +2,22 @@
   "name": "MailMessage",
   "type": "object",
   "properties": {
-    "outlook_id": {
+    "external_id": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "outlook",
+        "gmail"
+      ],
+      "enumColors": [
+        "blue",
+        "red"
+      ],
+      "default": "outlook"
+    },
+    "account_email": {
       "type": "string"
     },
     "subject": {
@@ -65,7 +80,7 @@
     }
   },
   "required": [
-    "outlook_id",
+    "external_id",
     "subject"
   ],
   "rls": {

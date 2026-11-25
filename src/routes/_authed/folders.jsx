@@ -11,6 +11,7 @@ export const Route = createFileRoute("/_authed/folders")({
 });
 
 function FoldersPage() {
+  const [accounts, setAccounts] = useState([]);
   const [folders, setFolders] = useState([]);
   const [rules, setRules] = useState([]);
   const [matchValue, setMatchValue] = useState("");
@@ -19,6 +20,7 @@ function FoldersPage() {
 
   const load = useCallback(async () => {
     const data = await getFolders();
+    setAccounts(data.accounts);
     setFolders(data.folders);
     setRules(data.rules);
     setTarget((current) => current || data.folders[0]?.name || "");
@@ -52,6 +54,8 @@ function FoldersPage() {
     await deleteRule({ data: { id: rule.id } });
   };
 
+  const folderNames = [...new Set(folders.map((folder) => folder.name))];
+
   return (
     <div className="mx-auto max-w-4xl">
       <h1 className="font-display text-[42px] leading-none tracking-tight md:text-[52px]">
@@ -68,23 +72,50 @@ function FoldersPage() {
         Change which folders Triage uses
       </Link>
 
-      <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {folders.map((folder) => (
-          <div key={folder.id} className="rounded-2xl border border-border/60 bg-card px-5 py-4">
-            <div className="flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: folder.tint }} />
-              <p className="text-sm font-medium">{folder.name}</p>
+      {accounts.map((account) => {
+        const owned = folders.filter((folder) => folder.source === account.source);
+        return (
+          <section key={account.source} className="mt-10">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="font-display text-[24px] leading-none">{account.label}</h2>
+              <span className="truncate font-mono text-[11px] text-muted-foreground">
+                {account.email}
+              </span>
             </div>
-            <p className="mt-3 font-display text-[28px] leading-none">{folder.count}</p>
-            <p className="mt-1 text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
-              messages
-            </p>
-          </div>
-        ))}
-        {folders.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Folders appear after your first sync.</p>
-        ) : null}
-      </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {owned.map((folder) => (
+                <div
+                  key={folder.id}
+                  className="rounded-2xl border border-border/60 bg-card px-5 py-4"
+                >
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: folder.tint }}
+                    />
+                    <p className="truncate text-sm font-medium">{folder.name}</p>
+                  </div>
+                  <p className="mt-3 font-display text-[28px] leading-none">{folder.count}</p>
+                  <p className="mt-1 text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
+                    messages
+                  </p>
+                </div>
+              ))}
+              {owned.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No folders chosen for this mailbox yet.
+                </p>
+              ) : null}
+            </div>
+          </section>
+        );
+      })}
+
+      {folders.length === 0 ? (
+        <p className="mt-8 text-sm text-muted-foreground">
+          Folders appear once you choose them in the setup screen.
+        </p>
+      ) : null}
 
       <section className="mt-12">
         <div className="flex items-baseline justify-between">
@@ -93,6 +124,9 @@ function FoldersPage() {
             {rules.filter((rule) => rule.enabled).length} active
           </span>
         </div>
+        <p className="mt-2 text-[13px] text-muted-foreground">
+          Rules apply to both mailboxes.
+        </p>
 
         <ul className="mt-4 divide-y divide-border/60 border-y border-border/60">
           {rules.map((rule) => (
@@ -114,7 +148,9 @@ function FoldersPage() {
                 />
               </button>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px]">When a message mentions “{rule.match_value}”</p>
+                <p className="truncate text-[13px]">
+                  When a message mentions “{rule.match_value}”
+                </p>
                 <p className="mt-0.5 text-[11px] text-muted-foreground">
                   → {rule.target_folder} · {rule.matched_count || 0} filed
                 </p>
@@ -148,9 +184,9 @@ function FoldersPage() {
             onChange={(event) => setTarget(event.target.value)}
             className="h-11 rounded-xl border border-border/70 bg-card px-3 text-sm text-foreground outline-none focus:border-foreground/40 sm:max-w-[180px]"
           >
-            {folders.map((folder) => (
-              <option key={folder.id} value={folder.name}>
-                {folder.name}
+            {folderNames.map((name) => (
+              <option key={name} value={name}>
+                {name}
               </option>
             ))}
           </select>

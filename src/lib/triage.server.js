@@ -29,7 +29,7 @@ function buildPrompt(messages, folders) {
     preview: (mail.preview || "").slice(0, 320),
   }));
 
-  return `You are triaging a busy professional's Outlook inbox.
+  return `You are triaging a busy professional's email inbox.
 
 For every message below decide:
 - summary: one short factual sentence (max 18 words) saying what the message is about.

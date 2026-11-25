@@ -26,7 +26,7 @@ export async function getOutlookConnection(base44) {
 const MESSAGE_SELECT =
   "id,subject,from,receivedDateTime,bodyPreview,importance,isRead,webLink,parentFolderId";
 
-export async function fetchInboxMessages(accessToken, top = 50) {
+export async function fetchInboxMessages(accessToken, top = 40) {
   const data = await graphRequest(
     accessToken,
     `/me/mailFolders/inbox/messages?$top=${top}&$select=${MESSAGE_SELECT}&$orderby=receivedDateTime desc`
@@ -66,10 +66,12 @@ export async function moveMessage(accessToken, messageId, folderId) {
   });
 }
 
-export function toMessageRecord(message, folderNames) {
+export function toMessageRecord(message, folderNames, accountEmail) {
   const sender = message.from?.emailAddress ?? {};
   return {
-    outlook_id: message.id,
+    external_id: message.id,
+    source: "outlook",
+    account_email: accountEmail || "",
     subject: message.subject || "(no subject)",
     from_name: sender.name || sender.address || "Unknown sender",
     from_email: sender.address || "",

@@ -1,22 +1,34 @@
-export default function AccountBadge({ account }) {
-  const connected = Boolean(account?.connected);
-  const email = account?.account?.email;
+const TONES = { outlook: "#5B6B8A", gmail: "#B4512F" };
 
+export default function AccountBadge({ accounts = [] }) {
   return (
     <div className="rounded-2xl border border-border/70 bg-card p-4">
-      <div className="flex items-center gap-2">
-        <span
-          className="h-1.5 w-1.5 rounded-full"
-          style={{ backgroundColor: connected ? "#3F5B4A" : "#B4512F" }}
-        />
-        <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Outlook</span>
-      </div>
-      <p className="mt-2 truncate text-sm font-medium">
-        {connected ? account?.account?.name || "Connected" : "Not connected"}
-      </p>
-      <p className="mt-1 truncate text-xs leading-relaxed text-muted-foreground">
-        {connected ? email || "Microsoft account linked" : "Link your Microsoft account to begin."}
-      </p>
+      <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Mailboxes</p>
+      {accounts.length === 0 ? (
+        <>
+          <p className="mt-2 text-sm font-medium">None linked</p>
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+            Link Outlook or Gmail to begin.
+          </p>
+        </>
+      ) : (
+        <ul className="mt-2.5 space-y-2.5">
+          {accounts.map((account) => (
+            <li key={account.source} className="flex items-start gap-2">
+              <span
+                className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full"
+                style={{ backgroundColor: TONES[account.source] || "#8A8A85" }}
+              />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium leading-tight">{account.label}</p>
+                <p className="truncate text-[11px] text-muted-foreground">
+                  {account.email || "linked"}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

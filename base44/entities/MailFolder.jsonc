@@ -5,7 +5,19 @@
     "name": {
       "type": "string"
     },
-    "outlook_id": {
+    "source": {
+      "type": "string",
+      "enum": [
+        "outlook",
+        "gmail"
+      ],
+      "enumColors": [
+        "blue",
+        "red"
+      ],
+      "default": "outlook"
+    },
+    "external_id": {
       "type": "string"
     },
     "tint": {

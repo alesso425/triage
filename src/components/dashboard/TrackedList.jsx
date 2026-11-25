@@ -1,4 +1,5 @@
 import FolderChip from "@/components/mail/FolderChip";
+import SourceBadge from "@/components/mail/SourceBadge";
 import { receivedLabel } from "@/lib/format-date";
 
 export default function TrackedList({ items }) {
@@ -21,7 +22,8 @@ export default function TrackedList({ items }) {
                 <span className="h-1 w-1 shrink-0 rounded-full bg-[#8A6A2F]" />
                 {mail.reason || mail.summary}
               </span>
-              <span className="ml-auto shrink-0">
+              <span className="ml-auto flex shrink-0 items-center gap-2">
+                <SourceBadge source={mail.source} />
                 <FolderChip name={mail.folder} />
               </span>
             </div>

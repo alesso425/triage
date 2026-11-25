@@ -1,5 +1,6 @@
 import { ArrowRight, Check } from "lucide-react";
 import FolderChip from "@/components/mail/FolderChip";
+import SourceBadge from "@/components/mail/SourceBadge";
 import { receivedLabel } from "@/lib/format-date";
 
 function initials(name) {
@@ -50,6 +51,7 @@ export default function ReplyQueue({ items, onHandled, onFile }) {
                     {mail.reason}
                   </span>
                 ) : null}
+                <SourceBadge source={mail.source} />
                 <FolderChip name={mail.folder} />
                 <div className="ml-auto flex items-center gap-1.5 opacity-100 transition-opacity duration-200 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
                   {mail.suggested_folder && mail.suggested_folder !== mail.folder ? (

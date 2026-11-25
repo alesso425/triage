@@ -31,12 +31,12 @@ function NavItem({ item, active }) {
 
 export default function AppShell() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const [account, setAccount] = useState(null);
+  const [accounts, setAccounts] = useState([]);
 
   useEffect(() => {
     getConnectionState()
-      .then(setAccount)
-      .catch(() => setAccount({ connected: false, account: null }));
+      .then((state) => setAccounts(state.accounts || []))
+      .catch(() => setAccounts([]));
   }, []);
 
   return (
@@ -54,7 +54,7 @@ export default function AppShell() {
           ))}
         </nav>
         <div className="mt-auto pt-8">
-          <AccountBadge account={account} />
+          <AccountBadge accounts={accounts} />
         </div>
       </aside>
 
@@ -65,7 +65,9 @@ export default function AppShell() {
               Triage<span className="text-[#B4512F]">.</span>
             </span>
             <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-              {account?.connected ? "Outlook linked" : "Not connected"}
+              {accounts.length === 0
+                ? "Not connected"
+                : accounts.map((account) => account.label).join(" · ")}
             </span>
           </div>
           <nav className="-mx-1 mt-4 flex gap-1 overflow-x-auto pb-2">

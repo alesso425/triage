@@ -4,6 +4,7 @@ import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import FolderChip from "@/components/mail/FolderChip";
+import SourceBadge from "@/components/mail/SourceBadge";
 import { receivedLabel } from "@/lib/format-date";
 import { listMessages } from "@/lib/server-fns";
 
@@ -100,6 +101,7 @@ function InboxPage() {
                 {mail.summary || mail.preview}
               </p>
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <SourceBadge source={mail.source} />
                 <FolderChip name={mail.folder} />
                 {mail.reason ? (
                   <span className="text-[11px] text-muted-foreground/80">{mail.reason}</span>

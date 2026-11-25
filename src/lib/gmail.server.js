@@ -1,0 +1,127 @@
+const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
+
+export async function gmailRequest(accessToken, path, options = {}) {
+  const res = await fetch(`${GMAIL}${path}`, {
+    ...options,
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+      ...(options.headers || {}),
+    },
+  });
+  if (!res.ok) throw new Error(`Gmail ${res.status}: ${await res.text()}`);
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
+}
+
+export async function getGmailConnection(base44) {
+  try {
+    const connection = await base44.asServiceRole.connectors.getConnection("gmail");
+    return connection?.accessToken ? connection : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchGmailAccount(accessToken) {
+  const profile = await gmailRequest(accessToken, "/profile");
+  return { name: "", email: profile?.emailAddress || "" };
+}
+
+export async function fetchGmailLabels(accessToken) {
+  const data = await gmailRequest(accessToken, "/labels");
+  return (data?.labels ?? []).filter((label) => label.type === "user");
+}
+
+function headerValue(headers, name) {
+  const found = (headers ?? []).find(
+    (header) => header.name?.toLowerCase() === name.toLowerCase()
+  );
+  return found?.value || "";
+}
+
+function parseSender(value) {
+  const match = String(value).match(/^(.*)<([^>]+)>$/);
+  if (match) {
+    const name = match[1].trim().replace(/^"|"$/g, "");
+    return { name: name || match[2].trim(), email: match[2].trim() };
+  }
+  return { name: value || "Unknown sender", email: value || "" };
+}
+
+export async function fetchGmailInboxMessages(accessToken, max = 30) {
+  const list = await gmailRequest(
+    accessToken,
+    `/messages?maxResults=${max}&q=${encodeURIComponent("in:inbox")}`
+  );
+  const ids = (list?.messages ?? []).map((message) => message.id);
+  const messages = [];
+
+  for (let index = 0; index < ids.length; index += 8) {
+    const batch = ids.slice(index, index + 8);
+    const results = await Promise.all(
+      batch.map((id) =>
+        gmailRequest(
+          accessToken,
+          `/messages/${id}?format=metadata&metadataHeaders=Subject&metadataHeaders=From`
+        ).catch(() => null)
+      )
+    );
+    messages.push(...results.filter(Boolean));
+  }
+
+  return messages;
+}
+
+export async function ensureGmailLabel(accessToken, name, knownLabels) {
+  const existing = (knownLabels ?? []).find(
+    (label) => label.name?.toLowerCase() === name.toLowerCase()
+  );
+  if (existing) return existing.id;
+
+  const created = await gmailRequest(accessToken, "/labels", {
+    method: "POST",
+    body: JSON.stringify({
+      name,
+      labelListVisibility: "labelShow",
+      messageListVisibility: "show",
+    }),
+  });
+  return created?.id ?? null;
+}
+
+export async function fileGmailMessage(accessToken, messageId, labelId) {
+  return gmailRequest(accessToken, `/messages/${messageId}/modify`, {
+    method: "POST",
+    body: JSON.stringify({ addLabelIds: [labelId], removeLabelIds: ["INBOX"] }),
+  });
+}
+
+export function toGmailMessageRecord(message, accountEmail, labelNames) {
+  const headers = message.payload?.headers ?? [];
+  const sender = parseSender(headerValue(headers, "From"));
+  const labels = message.labelIds ?? [];
+  const folderId = labels.find((id) => labelNames.has(id));
+
+  return {
+    external_id: `gmail:${message.id}`,
+    source: "gmail",
+    account_email: accountEmail,
+    subject: headerValue(headers, "Subject") || "(no subject)",
+    from_name: sender.name,
+    from_email: sender.email,
+    preview: (message.snippet || "").slice(0, 400),
+    received_at: message.internalDate
+      ? new Date(Number(message.internalDate)).toISOString()
+      : new Date().toISOString(),
+    web_link: `https://mail.google.com/mail/u/0/#all/${message.id}`,
+    is_read: !labels.includes("UNREAD"),
+    importance: "normal",
+    needs_reply: false,
+    classified: false,
+    folder: folderId ? labelNames.get(folderId) : "Inbox",
+    suggested_folder: "",
+    summary: "",
+    reason: "",
+  };
+}

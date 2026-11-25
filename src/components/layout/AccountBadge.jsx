@@ -1,10 +1,11 @@
-const TONES = { outlook: "#5B6B8A", gmail: "#B4512F" };
+const TONES = { gmail: "#B4512F" };
 
 export default function AccountBadge({ accounts = [] }) {
+  const linked = accounts.filter((account) => account.source === "gmail");
   return (
     <div className="rounded-2xl border border-border/70 bg-card p-4">
       <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Mailboxes</p>
-      {accounts.length === 0 ? (
+      {linked.length === 0 ? (
         <>
           <p className="mt-2 text-sm font-medium">None linked</p>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
@@ -13,7 +14,7 @@ export default function AccountBadge({ accounts = [] }) {
         </>
       ) : (
         <ul className="mt-2.5 space-y-2.5">
-          {accounts.map((account) => (
+          {linked.map((account) => (
             <li key={account.source} className="flex items-start gap-2">
               <span
                 className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full"

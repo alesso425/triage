@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Search } from "lucide-react";
-import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import InboxRow from "@/components/inbox/InboxRow";
-import { fileMessage, getInboxView, markHandled } from "@/lib/server-fns";
+import RulePromptDialog from "@/components/inbox/RulePromptDialog";
+import { fileMessage, getInboxView, markHandled, saveRule } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_authed/inbox")({
   component: InboxPage,
@@ -27,32 +26,30 @@ const SECTIONS = [
 const EMPTY_VIEW = { items: [], counts: {}, folders: [] };
 
 function InboxPage() {
-  const [query, setQuery] = useState("");
   const [segment, setSegment] = useState("all");
   const [view, setView] = useState(EMPTY_VIEW);
   const [loading, setLoading] = useState(true);
   const [openId, setOpenId] = useState(null);
   const [busyId, setBusyId] = useState(null);
+  const [rulePrompt, setRulePrompt] = useState(null);
+  const [ruleBusy, setRuleBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
-    const timer = setTimeout(() => {
-      getInboxView({ data: { query } })
-        .then((result) => {
-          if (active) setView(result);
-        })
-        .finally(() => {
-          if (active) setLoading(false);
-        });
-    }, 220);
+    getInboxView({ data: {} })
+      .then((result) => {
+        if (active) setView(result);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
       active = false;
-      clearTimeout(timer);
     };
-  }, [query]);
+  }, []);
 
-  const refresh = () => getInboxView({ data: { query } }).then(setView);
+  const refresh = () => getInboxView({ data: {} }).then(setView);
 
   const move = async (mail, folder) => {
     setBusyId(mail.id);
@@ -60,6 +57,8 @@ function InboxPage() {
       await fileMessage({ data: { id: mail.id, folder } });
       await refresh();
       setOpenId(null);
+      const sender = mail.from_email || mail.from_name;
+      if (sender) setRulePrompt({ sender, folder });
     } finally {
       setBusyId(null);
     }
@@ -73,6 +72,19 @@ function InboxPage() {
       setOpenId(null);
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const createRule = async () => {
+    if (!rulePrompt) return;
+    setRuleBusy(true);
+    try {
+      await saveRule({
+        data: { match_value: rulePrompt.sender, target_folder: rulePrompt.folder },
+      });
+      setRulePrompt(null);
+    } finally {
+      setRuleBusy(false);
     }
   };
 
@@ -90,43 +102,32 @@ function InboxPage() {
         Only what needs you: replies you owe, important reading, and mail Triage couldn’t place.
       </p>
 
-      <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search sender, subject or body"
-            className="h-11 rounded-xl border-border/70 bg-card pl-10 text-sm"
-          />
-        </div>
-        <div className="flex gap-1 overflow-x-auto rounded-xl border border-border/70 bg-card p-1">
-          {SEGMENTS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setSegment(item.id)}
-              className={cn(
-                "shrink-0 rounded-lg px-3 py-1.5 text-xs transition-colors",
-                segment === item.id
-                  ? "bg-foreground text-background"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {item.label}
-              {item.countKey && counts[item.countKey] ? (
-                <span
-                  className={cn(
-                    "ml-1.5 font-mono text-[10px]",
-                    segment === item.id ? "text-background/70" : "text-muted-foreground/70"
-                  )}
-                >
-                  {counts[item.countKey]}
-                </span>
-              ) : null}
-            </button>
-          ))}
-        </div>
+      <div className="mt-8 flex gap-1 overflow-x-auto rounded-xl border border-border/70 bg-card p-1 sm:w-fit">
+        {SEGMENTS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setSegment(item.id)}
+            className={cn(
+              "shrink-0 rounded-lg px-3 py-1.5 text-xs transition-colors",
+              segment === item.id
+                ? "bg-foreground text-background"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {item.label}
+            {item.countKey && counts[item.countKey] ? (
+              <span
+                className={cn(
+                  "ml-1.5 font-mono text-[10px]",
+                  segment === item.id ? "text-background/70" : "text-muted-foreground/70"
+                )}
+              >
+                {counts[item.countKey]}
+              </span>
+            ) : null}
+          </button>
+        ))}
       </div>
 
       {loading && items.length === 0 ? (
@@ -135,12 +136,8 @@ function InboxPage() {
 
       {!loading && visible.length === 0 ? (
         <div className="mt-10 rounded-2xl border border-dashed border-border py-14 text-center">
-          <p className="font-display text-2xl">
-            {query ? "Nothing matches that search." : "Your inbox is clear."}
-          </p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {query ? "Try a different sender, subject or word." : "No replies owed, nothing unsorted."}
-          </p>
+          <p className="font-display text-2xl">Your inbox is clear.</p>
+          <p className="mt-1 text-sm text-muted-foreground">No replies owed, nothing unsorted.</p>
         </div>
       ) : null}
 
@@ -171,6 +168,13 @@ function InboxPage() {
           </section>
         );
       })}
+
+      <RulePromptDialog
+        prompt={rulePrompt}
+        busy={ruleBusy}
+        onClose={() => setRulePrompt(null)}
+        onCreate={createRule}
+      />
     </div>
   );
 }

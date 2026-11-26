@@ -12,6 +12,7 @@ import {
   disconnectImapAccount,
   ensureProviderFolder,
   fileInProvider,
+  folderCounts,
   getFocus,
   getSourceEntry,
   getSources,
@@ -71,11 +72,11 @@ export const getDashboard = createServerFn({ method: "GET" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
     const base44 = context.getBase44();
-    const { focused, sources } = await getFocus(base44);
+    const { focused, sources, setup } = await getFocus(base44);
     const mailbox = sources.find((entry) => entry.source === focused);
     const linked = Boolean(mailbox);
 
-    const [replyPage, trackedPage, replyCount, trackedCount, total, filed, folders] =
+    const [replyPage, trackedPage, replyCount, trackedCount, folders, counts] =
       await Promise.all([
         base44.entities.MailMessage.filter(
           { source: focused, needs_reply: true },
@@ -91,22 +92,23 @@ export const getDashboard = createServerFn({ method: "GET" })
           needs_reply: false,
           importance: "high",
         }),
-        base44.entities.MailMessage.count({ source: focused }),
-        base44.entities.MailMessage.count({ source: focused, folder: { $ne: "Inbox" } }),
         loadFolders(base44),
+        folderCounts(base44, focused),
       ]);
 
-    const setupComplete = await isSetupComplete(base44);
+    // The grouped read already carries every folder's total, so the overall
+    // count and the filed count come from it instead of two more counts.
+    const total = [...counts.values()].reduce((sum, value) => sum + value, 0);
+    const filed = total - (counts.get("Inbox") || 0);
+
+    const setupComplete = Boolean(setup?.setup_complete);
     const mailboxFolders = folders.filter(
       (folder) => (folder.source || "outlook") === focused
     );
 
     const folderList = [];
     for (const folder of mailboxFolders) {
-      const count = await base44.entities.MailMessage.count({
-        folder: folder.name,
-        source: focused,
-      });
+      const count = counts.get(folder.name) || 0;
       if (count > 0) {
         folderList.push({ name: folder.name, tint: folder.tint || "#8A8A85", count });
       }
@@ -447,25 +449,18 @@ export const getFolders = createServerFn({ method: "GET" })
     const names = new Set(folders.map((folder) => folder.name));
     const rules = rawRules.filter((rule) => names.has(rule.target_folder));
 
-    const withCounts = await Promise.all(
-      folders.map(async (folder) => {
-        const count = await base44.entities.MailMessage.count({
-          folder: folder.name,
-          source: focused,
-        });
-        return {
-          id: folder.id,
-          name: folder.name,
-          source: focused,
-          label: mailbox?.label || "Mailbox",
-          tint: folder.tint || "#8A8A85",
-          count,
-          rules: rules
-            .filter((rule) => rule.target_folder === folder.name)
-            .map((rule) => ({ id: rule.id, match_value: rule.match_value })),
-        };
-      })
-    );
+    const counts = await folderCounts(base44, focused);
+    const withCounts = folders.map((folder) => ({
+      id: folder.id,
+      name: folder.name,
+      source: focused,
+      label: mailbox?.label || "Mailbox",
+      tint: folder.tint || "#8A8A85",
+      count: counts.get(folder.name) || 0,
+      rules: rules
+        .filter((rule) => rule.target_folder === folder.name)
+        .map((rule) => ({ id: rule.id, match_value: rule.match_value })),
+    }));
 
     return {
       mailbox: {
@@ -529,7 +524,7 @@ export const getInboxView = createServerFn({ method: "GET" })
     const base44 = context.getBase44();
     const { focused, sources } = await getFocus(base44);
     const mailbox = sources.find((entry) => entry.source === focused);
-    await clearAnsweredReplies(base44, focused);
+    await clearAnsweredReplies(base44, focused, sources);
     const needle = (data?.query || "").trim();
 
     const clauses = [

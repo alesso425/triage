@@ -138,6 +138,20 @@ export async function loadFolders(base44) {
   return pageItems(await base44.entities.MailFolder.filter({}, { limit: 200 }));
 }
 
+// Every folder's total in one grouped read. Counting folder by folder is what
+// pushes a caller past the entity rate limit on a mailbox with many folders.
+export async function folderCounts(base44, source) {
+  const result = await base44.entities.MailMessage.aggregate({
+    query: { source },
+    groupBy: "folder",
+  });
+  const counts = new Map();
+  for (const row of result?.rows ?? []) {
+    counts.set(row.folder || "Inbox", row.count || 0);
+  }
+  return counts;
+}
+
 export async function loadSetup(base44) {
   const list = pageItems(await base44.entities.TriageSetup.filter({}, { limit: 1 }));
   return list[0] || null;
@@ -494,8 +508,8 @@ async function markAnswered(base44, ids) {
 }
 
 // Looks in each mailbox's Sent folder for an answer the app hasn't recorded yet.
-export async function clearAnsweredReplies(base44, source) {
-  const sources = await getSources(base44);
+export async function clearAnsweredReplies(base44, source, known) {
+  const sources = known || (await getSources(base44));
   const targets = source ? sources.filter((entry) => entry.source === source) : sources;
   let total = 0;
 

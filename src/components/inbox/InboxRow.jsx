@@ -112,10 +112,11 @@ export default function InboxRow({
                 type="button"
                 onClick={onHandled}
                 disabled={busy}
-                className="inline-flex items-center gap-1.5 rounded-full bg-foreground px-3 py-1.5 text-[11px] text-background transition-opacity hover:opacity-85 disabled:opacity-50"
+                title="Mark handled"
+                aria-label="Mark handled"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border/80 text-muted-foreground transition-colors duration-200 hover:border-foreground/30 hover:text-foreground disabled:opacity-50"
               >
-                <Check className="h-3 w-3" strokeWidth={2.5} />
-                Mark handled
+                <Check className="h-3.5 w-3.5" strokeWidth={2.25} />
               </button>
             ) : null}
             <MailActionsMenu webLink={mail.web_link} onOpenDetail={onOpenDetail} />

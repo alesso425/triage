@@ -195,7 +195,12 @@ export const fileMessage = createServerFn({ method: "POST" })
       }
     }
 
-    return base44.entities.MailMessage.update(data.id, { folder: data.folder });
+    // Moving a message into a folder is taking action on it, so it stops
+    // waiting for a reply.
+    return base44.entities.MailMessage.update(data.id, {
+      folder: data.folder,
+      needs_reply: false,
+    });
   });
 
 export const getMessageDetail = createServerFn({ method: "GET" })

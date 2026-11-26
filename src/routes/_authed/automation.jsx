@@ -80,6 +80,8 @@ function AutomationPage() {
         </div>
       </div>
 
+      <BedtimeCard />
+
       <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border/70 bg-card px-6 py-5">
         <div>
           <p className="text-sm font-medium">Re-run the automation</p>
@@ -103,8 +105,6 @@ function AutomationPage() {
           {running ? "Re-running" : "Re-run automation"}
         </button>
       </div>
-
-      <BedtimeCard />
     </div>
   );
 }

@@ -25,6 +25,7 @@ export default function InboxRow({
   onMove,
   onHandled,
   onOpenDetail,
+  onReply,
 }) {
   const folder = mail.folder || "Inbox";
   const sorted = folder !== "Inbox";
@@ -119,7 +120,11 @@ export default function InboxRow({
                 <Check className="h-3.5 w-3.5" strokeWidth={2.25} />
               </button>
             ) : null}
-            <MailActionsMenu webLink={mail.web_link} onOpenDetail={onOpenDetail} />
+            <MailActionsMenu
+              webLink={mail.web_link}
+              onOpenDetail={onOpenDetail}
+              onReply={onReply}
+            />
           </div>
         </div>
       ) : null}

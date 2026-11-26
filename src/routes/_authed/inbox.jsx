@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
 import InboxRow from "@/components/inbox/InboxRow";
 import MessageDialog from "@/components/inbox/MessageDialog";
+import ReplyDialog from "@/components/inbox/ReplyDialog";
 import RulePromptDialog from "@/components/inbox/RulePromptDialog";
 import { fileMessage, getInboxView, markHandled, saveRule } from "@/lib/server-fns";
 
@@ -67,6 +68,7 @@ function InboxPage() {
   const [rulePrompt, setRulePrompt] = useState(null);
   const [ruleBusy, setRuleBusy] = useState(false);
   const [detailMail, setDetailMail] = useState(null);
+  const [replyMail, setReplyMail] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -184,6 +186,7 @@ function InboxPage() {
                   onMove={(folder) => move(mail, folder)}
                   onHandled={() => handled(mail)}
                   onOpenDetail={() => setDetailMail(mail)}
+                  onReply={() => setReplyMail(mail)}
                 />
               ))}
             </ul>
@@ -192,6 +195,12 @@ function InboxPage() {
       })}
 
       <MessageDialog mail={detailMail} onClose={() => setDetailMail(null)} />
+
+      <ReplyDialog
+        mail={replyMail}
+        onClose={() => setReplyMail(null)}
+        onSent={refresh}
+      />
 
       <RulePromptDialog
         prompt={rulePrompt}

@@ -1,4 +1,4 @@
-import { ExternalLink, MailOpen, MoreHorizontal } from "lucide-react";
+import { ExternalLink, MailOpen, MoreHorizontal, Reply } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -8,7 +8,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-export default function MailActionsMenu({ webLink, onOpenDetail }) {
+export default function MailActionsMenu({ webLink, onOpenDetail, onReply }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -23,6 +23,11 @@ export default function MailActionsMenu({ webLink, onOpenDetail }) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuItem onSelect={onReply} className="text-[13px]">
+          <Reply className="mr-2 h-3.5 w-3.5" strokeWidth={1.75} />
+          Write a reply
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onOpenDetail} className="text-[13px]">
           <MailOpen className="mr-2 h-3.5 w-3.5" strokeWidth={1.75} />
           Read full email

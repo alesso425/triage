@@ -272,7 +272,7 @@ export const getSetupState = createServerFn({ method: "GET" })
     ]);
 
     const accounts = [];
-    for (const entry of sources) {
+    for (const entry of sources.filter((item) => item.source === "gmail")) {
       const existing = await providerFolders(entry);
       const existingNames = new Set(existing.map((item) => item.name.toLowerCase()));
       accounts.push({

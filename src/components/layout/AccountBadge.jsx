@@ -9,7 +9,7 @@ export default function AccountBadge({ accounts = [] }) {
         <>
           <p className="mt-2 text-sm font-medium">None linked</p>
           <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            Link Outlook or Gmail to begin.
+            Link Gmail to begin.
           </p>
         </>
       ) : (

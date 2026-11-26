@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import AccountFolderPicker from "@/components/setup/AccountFolderPicker";
+import MailboxOptions from "@/components/setup/MailboxOptions";
 import { completeSetup, getSetupState } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_authed/setup")({
@@ -68,19 +69,12 @@ function SetupPage() {
         Where should your mail live?
       </h1>
       <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
-        Triage reads each message and files it itself. Pick the folders it may use in each mailbox —
-        the ones already there, new ones it should create, or both.
+        Triage reads every Gmail message, files what it can judge routine, and holds back the rest
+        for you. Pick the folders it may use — the ones already in your mailbox, new ones it should
+        create, or both. Sender rules come after this, from the Rules tab.
       </p>
 
-      {state && state.accounts.length === 0 ? (
-        <div className="mt-8 rounded-2xl border border-[#B4512F]/25 bg-[#B4512F]/[0.04] px-6 py-5">
-          <p className="text-sm font-medium">No mailbox is linked yet</p>
-          <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
-            Approve the Microsoft or Google connection in your Base44 chat, then come back to this
-            screen.
-          </p>
-        </div>
-      ) : null}
+      <MailboxOptions account={state?.accounts[0] || null} />
 
       {state?.accounts.map((account) => (
         <AccountFolderPicker
@@ -102,7 +96,7 @@ function SetupPage() {
             {saving ? "Setting up" : `Start filing with ${total} folders`}
           </button>
           <p className="text-[12px] text-muted-foreground">
-            You can change this any time from Folders &amp; rules.
+            You can change this any time from the Folders tab.
           </p>
         </div>
       ) : null}

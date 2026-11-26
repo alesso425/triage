@@ -95,3 +95,42 @@
     box-shadow: inset 0 0 0 1px hsl(var(--border) / 0.7);
   }
 }
+
+@layer components {
+  .mail-body {
+    overflow-wrap: anywhere;
+  }
+
+  .mail-body a {
+    color: hsl(var(--foreground));
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .mail-body img {
+    display: none;
+  }
+
+  .mail-body table {
+    max-width: 100%;
+    border-collapse: collapse;
+  }
+
+  .mail-body td,
+  .mail-body th {
+    max-width: 100%;
+  }
+
+  .mail-body blockquote {
+    margin: 12px 0;
+    border-left: 2px solid hsl(var(--border));
+    padding-left: 12px;
+    color: hsl(var(--muted-foreground));
+  }
+
+  .mail-body h1,
+  .mail-body h2,
+  .mail-body h3 {
+    font-weight: 600;
+  }
+}

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
 import InboxRow from "@/components/inbox/InboxRow";
+import MessageDialog from "@/components/inbox/MessageDialog";
 import RulePromptDialog from "@/components/inbox/RulePromptDialog";
 import { fileMessage, getInboxView, markHandled, saveRule } from "@/lib/server-fns";
 
@@ -65,6 +66,7 @@ function InboxPage() {
   const [busyId, setBusyId] = useState(null);
   const [rulePrompt, setRulePrompt] = useState(null);
   const [ruleBusy, setRuleBusy] = useState(false);
+  const [detailMail, setDetailMail] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -181,12 +183,15 @@ function InboxPage() {
                   onToggle={() => setOpenId(openId === mail.id ? null : mail.id)}
                   onMove={(folder) => move(mail, folder)}
                   onHandled={() => handled(mail)}
+                  onOpenDetail={() => setDetailMail(mail)}
                 />
               ))}
             </ul>
           </section>
         );
       })}
+
+      <MessageDialog mail={detailMail} onClose={() => setDetailMail(null)} />
 
       <RulePromptDialog
         prompt={rulePrompt}

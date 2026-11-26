@@ -29,6 +29,7 @@ import {
   tintFor,
   withImapEntry,
 } from "@/lib/mail-core.server";
+import { fetchMessageDetail } from "@/lib/message-detail.server";
 
 export const getMailboxes = createServerFn({ method: "GET" })
   .middleware([requireUser])
@@ -195,6 +196,17 @@ export const fileMessage = createServerFn({ method: "POST" })
     }
 
     return base44.entities.MailMessage.update(data.id, { folder: data.folder });
+  });
+
+export const getMessageDetail = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string() }))
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const record = await base44.entities.MailMessage.get(data.id);
+    const entry = await getSourceEntry(base44, record.source || "outlook");
+    if (!entry) throw new Error("That mailbox isn’t connected any more.");
+    return fetchMessageDetail(entry, record);
   });
 
 export const markHandled = createServerFn({ method: "POST" })

@@ -1,7 +1,8 @@
-import { Check, ChevronDown, ExternalLink } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { receivedLabel } from "@/lib/format-date";
 import MoveToFolderMenu from "@/components/inbox/MoveToFolderMenu";
+import MailActionsMenu from "@/components/inbox/MailActionsMenu";
 
 const DOTS = {
   reply: "bg-[#B4512F]",
@@ -15,7 +16,16 @@ const CHIPS = {
   unsorted: "bg-secondary text-muted-foreground",
 };
 
-export default function InboxRow({ mail, folders, open, busy, onToggle, onMove, onHandled }) {
+export default function InboxRow({
+  mail,
+  folders,
+  open,
+  busy,
+  onToggle,
+  onMove,
+  onHandled,
+  onOpenDetail,
+}) {
   const folder = mail.folder || "Inbox";
   const sorted = folder !== "Inbox";
   const bucket = mail.bucket || "unsorted";
@@ -108,17 +118,7 @@ export default function InboxRow({ mail, folders, open, busy, onToggle, onMove, 
                 Mark handled
               </button>
             ) : null}
-            {mail.web_link ? (
-              <a
-                href={mail.web_link}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-full border border-border/80 px-3 py-1.5 text-[11px] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
-              >
-                Open in mail
-                <ExternalLink className="h-3 w-3" strokeWidth={2} />
-              </a>
-            ) : null}
+            <MailActionsMenu webLink={mail.web_link} onOpenDetail={onOpenDetail} />
           </div>
         </div>
       ) : null}

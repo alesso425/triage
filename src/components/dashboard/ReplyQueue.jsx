@@ -1,5 +1,7 @@
-import { ArrowRight, Check } from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import { cn } from "@/lib/utils";
 import FolderChip from "@/components/mail/FolderChip";
+import MailExpandedPanel from "@/components/inbox/MailExpandedPanel";
 import { receivedLabel } from "@/lib/format-date";
 
 function initials(name) {
@@ -12,7 +14,17 @@ function initials(name) {
     .toUpperCase();
 }
 
-export default function ReplyQueue({ items, onHandled, onFile }) {
+export default function ReplyQueue({
+  items,
+  folders,
+  openId,
+  busyId,
+  onToggle,
+  onMove,
+  onHandled,
+  onOpenDetail,
+  onReply,
+}) {
   if (items.length === 0) {
     return (
       <div className="mt-4 rounded-2xl border border-dashed border-border py-14 text-center">
@@ -26,56 +38,71 @@ export default function ReplyQueue({ items, onHandled, onFile }) {
 
   return (
     <ul className="mt-2 divide-y divide-border/60 border-t border-border/60">
-      {items.map((mail) => (
-        <li key={mail.id} className="group relative py-5">
-          <span className="absolute -left-4 top-6 hidden h-8 w-px bg-[#B4512F]/60 sm:block" />
-          <div className="flex items-start gap-4">
-            <div className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-secondary text-[11px] font-medium tracking-wide text-foreground/80">
-              {initials(mail.from_name)}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-baseline gap-3">
-                <p className="truncate text-sm font-medium">{mail.from_name}</p>
-                <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">
-                  {receivedLabel(mail.received_at)}
-                </span>
+      {items.map((mail) => {
+        const open = openId === mail.id;
+        return (
+          <li key={mail.id} className="group relative py-5">
+            <span className="absolute -left-4 top-6 hidden h-8 w-px bg-[#B4512F]/60 sm:block" />
+            <div
+              role="button"
+              tabIndex={0}
+              aria-expanded={open}
+              onClick={() => onToggle(mail.id)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  onToggle(mail.id);
+                }
+              }}
+              className="flex cursor-pointer items-start gap-4 outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            >
+              <div className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-secondary text-[11px] font-medium tracking-wide text-foreground/80">
+                {initials(mail.from_name)}
               </div>
-              <p className="mt-0.5 truncate text-sm text-foreground/90">{mail.subject}</p>
-              <p className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-muted-foreground">
-                {mail.summary || mail.preview}
-              </p>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                {mail.reason ? (
-                  <span className="rounded-full bg-[#B4512F]/10 px-2.5 py-1 text-[11px] font-medium leading-none text-[#B4512F]">
-                    {mail.reason}
+              <div className="min-w-0 flex-1">
+                <div className="flex items-baseline gap-3">
+                  <p className="truncate text-sm font-medium">{mail.from_name}</p>
+                  <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">
+                    {receivedLabel(mail.received_at)}
                   </span>
-                ) : null}
-                <FolderChip name={mail.folder} />
-                <div className="ml-auto flex items-center gap-1.5 opacity-100 transition-opacity duration-200 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
-                  {mail.suggested_folder && mail.suggested_folder !== mail.folder ? (
-                    <button
-                      type="button"
-                      onClick={() => onFile(mail.id, mail.suggested_folder)}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-border/80 px-3 py-1.5 text-[11px] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
-                    >
-                      <ArrowRight className="h-3 w-3" strokeWidth={2} />
-                      File to {mail.suggested_folder}
-                    </button>
+                </div>
+                <p className="mt-0.5 truncate text-sm text-foreground/90">{mail.subject}</p>
+                <p className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-muted-foreground">
+                  {mail.summary || mail.preview}
+                </p>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {mail.reason ? (
+                    <span className="rounded-full bg-[#B4512F]/10 px-2.5 py-1 text-[11px] font-medium leading-none text-[#B4512F]">
+                      {mail.reason}
+                    </span>
                   ) : null}
-                  <button
-                    type="button"
-                    onClick={() => onHandled(mail.id)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-foreground px-3 py-1.5 text-[11px] text-background transition-opacity hover:opacity-85"
-                  >
-                    <Check className="h-3 w-3" strokeWidth={2.5} />
-                    Handled
-                  </button>
+                  <FolderChip name={mail.folder} />
                 </div>
               </div>
+              <ChevronDown
+                className={cn(
+                  "mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200",
+                  open && "rotate-180"
+                )}
+                strokeWidth={1.75}
+              />
             </div>
-          </div>
-        </li>
-      ))}
+
+            {open ? (
+              <MailExpandedPanel
+                mail={mail}
+                folders={folders}
+                busy={busyId === mail.id}
+                className="mt-4 ml-0 sm:ml-[52px]"
+                onMove={(folder) => onMove(mail, folder)}
+                onHandled={() => onHandled(mail)}
+                onOpenDetail={() => onOpenDetail(mail)}
+                onReply={() => onReply(mail)}
+              />
+            ) : null}
+          </li>
+        );
+      })}
     </ul>
   );
 }

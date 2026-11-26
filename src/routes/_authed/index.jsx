@@ -3,13 +3,21 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
-import StatStrip from "@/components/dashboard/StatStrip";
+import StatBanner from "@/components/dashboard/StatBanner";
 import ReplyQueue from "@/components/dashboard/ReplyQueue";
 import TrackedList from "@/components/dashboard/TrackedList";
 import FolderGlance from "@/components/dashboard/FolderGlance";
 import ConnectPrompt from "@/components/dashboard/ConnectPrompt";
 import SetupPrompt from "@/components/dashboard/SetupPrompt";
-import { fileMessage, getDashboard, markHandled, syncInbox } from "@/lib/server-fns";
+import MessageDialog from "@/components/inbox/MessageDialog";
+import ReplyDialog from "@/components/inbox/ReplyDialog";
+import {
+  dismissTracking,
+  fileMessage,
+  getDashboard,
+  markHandled,
+  rerunAutomation,
+} from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_authed/")({
   component: TodayPage,
@@ -23,6 +31,7 @@ const EMPTY = {
   replies: [],
   tracked: [],
   folders: [],
+  folderOptions: [],
   stats: { replies: 0, tracked: 0, filed: 0, total: 0 },
 };
 
@@ -31,6 +40,10 @@ function TodayPage() {
   const [state, setState] = useState(EMPTY);
   const [syncing, setSyncing] = useState(false);
   const [note, setNote] = useState("");
+  const [openId, setOpenId] = useState(null);
+  const [busyId, setBusyId] = useState(null);
+  const [detailMail, setDetailMail] = useState(null);
+  const [replyMail, setReplyMail] = useState(null);
   const today = useMemo(() => new Date(), []);
 
   const load = useCallback(async () => {
@@ -46,21 +59,25 @@ function TodayPage() {
     load().catch(() => setState((prev) => ({ ...prev, loading: false })));
   }, [load]);
 
+  // The same pass the Automation tab runs: refresh folders, sync the mailbox and
+  // re-sort the latest 50 messages.
   const sync = async () => {
     setSyncing(true);
     setNote("");
     try {
-      const result = await syncInbox();
-      if (result.needsSetup) {
-        navigate({ to: "/setup", replace: true });
-        return;
+      const result = await rerunAutomation();
+      if (result.error) {
+        setNote(result.error);
+      } else if (result.needsSetup) {
+        setNote("Choose your folders in Setup Triage first.");
+      } else {
+        const checked = (result.repaired || 0) + (result.created || 0);
+        const parts = [`${result.imported || 0} new`];
+        if (checked) parts.push(`${checked} folder${checked === 1 ? "" : "s"} checked`);
+        parts.push(`${result.scanned || 0} re-read`, `${result.filed || 0} filed`);
+        setNote(parts.join(" · "));
+        await load();
       }
-      await load();
-      setNote(
-        result.connected
-          ? `Read ${result.imported} new · sorted ${result.classified} · filed ${result.filed}`
-          : "Gmail isn’t linked yet."
-      );
     } catch {
       setNote("Sync didn’t finish. Try again in a moment.");
     } finally {
@@ -68,24 +85,39 @@ function TodayPage() {
     }
   };
 
-  const handleFile = async (id, folder) => {
-    setState((prev) => ({
-      ...prev,
-      replies: prev.replies.map((mail) => (mail.id === id ? { ...mail, folder } : mail)),
-    }));
-    await fileMessage({ data: { id, folder } });
+  const move = async (mail, folder) => {
+    setBusyId(mail.id);
+    try {
+      await fileMessage({ data: { id: mail.id, folder } });
+      await load();
+      setOpenId(null);
+    } finally {
+      setBusyId(null);
+    }
   };
 
-  const handleHandled = async (id) => {
-    setState((prev) => ({
-      ...prev,
-      replies: prev.replies.filter((mail) => mail.id !== id),
-      stats: { ...prev.stats, replies: Math.max(prev.stats.replies - 1, 0) },
-    }));
-    await markHandled({ data: { id } });
+  const handled = async (mail) => {
+    setBusyId(mail.id);
+    try {
+      await markHandled({ data: { id: mail.id } });
+      await load();
+      setOpenId(null);
+    } finally {
+      setBusyId(null);
+    }
   };
 
-  const { replies, tracked, folders, stats, connected, loading, mailbox } = state;
+  const dismiss = async (mail) => {
+    setBusyId(mail.id);
+    try {
+      await dismissTracking({ data: { id: mail.id } });
+      await load();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const { replies, tracked, folders, folderOptions, stats, connected, loading, mailbox } = state;
   const isEmpty = stats.total === 0;
 
   return (
@@ -120,13 +152,7 @@ function TodayPage() {
       {!connected && !loading ? <ConnectPrompt label={mailbox.label} /> : null}
       {state.missingAccounts?.length ? <SetupPrompt accounts={state.missingAccounts} /> : null}
 
-      <StatStrip
-        items={[
-          { label: "Need your reply", value: stats.replies, note: "Answered one by one" },
-          { label: "Worth tracking", value: stats.tracked, note: "No reply needed" },
-          { label: "Already filed", value: stats.filed, note: "Into matching folders" },
-        ]}
-      />
+      <StatBanner stats={stats} />
 
       {isEmpty ? (
         <div className="mt-10 rounded-2xl border border-dashed border-border px-6 py-14 text-center">
@@ -148,15 +174,34 @@ function TodayPage() {
                 {replies.length} shown
               </span>
             </div>
-            <ReplyQueue items={replies} onFile={handleFile} onHandled={handleHandled} />
+            <ReplyQueue
+              items={replies}
+              folders={folderOptions ?? []}
+              openId={openId}
+              busyId={busyId}
+              onToggle={(id) => setOpenId(openId === id ? null : id)}
+              onMove={move}
+              onHandled={handled}
+              onOpenDetail={setDetailMail}
+              onReply={setReplyMail}
+            />
           </section>
 
           <div className="space-y-10">
-            <TrackedList items={tracked} />
+            <TrackedList
+              items={tracked}
+              busyId={busyId}
+              onOpen={(mail) => navigate({ to: "/inbox", search: { mail: mail.id } })}
+              onDismiss={dismiss}
+            />
             <FolderGlance folders={folders} />
           </div>
         </div>
       )}
+
+      <MessageDialog mail={detailMail} onClose={() => setDetailMail(null)} />
+
+      <ReplyDialog mail={replyMail} onClose={() => setReplyMail(null)} onSent={load} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
 import InboxRow from "@/components/inbox/InboxRow";
@@ -10,6 +10,9 @@ import { fileMessage, getInboxView, markHandled, saveRule } from "@/lib/server-f
 export const Route = createFileRoute("/_authed/inbox")({
   component: InboxPage,
   head: () => ({ meta: [{ title: "Inbox — Triage" }] }),
+  validateSearch: (search) => ({
+    mail: typeof search.mail === "string" && search.mail ? search.mail : undefined,
+  }),
 });
 
 const SEGMENTS = [
@@ -20,6 +23,7 @@ const SEGMENTS = [
 ];
 
 const SECTIONS = [
+  { id: "pinned", title: "Opened from Today", note: "The message you picked on Today." },
   { id: "reply", title: "Needs reply", note: "Waiting on an answer from you." },
   { id: "important", title: "Important", note: "Worth reading, with where Triage put it." },
   { id: "unsorted", title: "Couldn’t be sorted", note: "No folder fit, so Triage left them in the inbox." },
@@ -60,6 +64,7 @@ function SegmentBar({ items, segment, counts, onSelect }) {
 }
 
 function InboxPage() {
+  const { mail: focusId } = Route.useSearch();
   const [segment, setSegment] = useState("all");
   const [view, setView] = useState(EMPTY_VIEW);
   const [loading, setLoading] = useState(true);
@@ -73,7 +78,7 @@ function InboxPage() {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    getInboxView({ data: {} })
+    getInboxView({ data: focusId ? { focusId } : {} })
       .then((result) => {
         if (active) setView(result);
       })
@@ -83,9 +88,21 @@ function InboxPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [focusId]);
 
-  const refresh = () => getInboxView({ data: {} }).then(setView);
+  // Arriving from Today: open that message where it sits in this list, once.
+  const revealed = useRef("");
+  useEffect(() => {
+    if (!focusId || revealed.current === focusId) return;
+    if (!(view.items ?? []).some((mail) => mail.id === focusId)) return;
+    revealed.current = focusId;
+    setOpenId(focusId);
+    const node = document.getElementById(`mail-${focusId}`);
+    if (node) node.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [focusId, view.items]);
+
+  const refresh = () =>
+    getInboxView({ data: focusId ? { focusId } : {} }).then(setView);
 
   const move = async (mail, folder) => {
     setBusyId(mail.id);

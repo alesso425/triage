@@ -1,19 +1,20 @@
-import { Check, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { receivedLabel } from "@/lib/format-date";
-import MoveToFolderMenu from "@/components/inbox/MoveToFolderMenu";
-import MailActionsMenu from "@/components/inbox/MailActionsMenu";
+import MailExpandedPanel from "@/components/inbox/MailExpandedPanel";
 
 const DOTS = {
   reply: "bg-[#B4512F]",
   important: "bg-[#3F5B4A]",
   unsorted: "border border-border bg-transparent",
+  pinned: "bg-[#8A6A2F]",
 };
 
 const CHIPS = {
   reply: "bg-[#B4512F]/10 text-[#B4512F]",
   important: "bg-[#3F5B4A]/10 text-[#3F5B4A]",
   unsorted: "bg-secondary text-muted-foreground",
+  pinned: "bg-[#8A6A2F]/10 text-[#8A6A2F]",
 };
 
 export default function InboxRow({
@@ -32,7 +33,7 @@ export default function InboxRow({
   const bucket = mail.bucket || "unsorted";
 
   return (
-    <li className={cn("border-b border-border/60", open && "bg-card")}>
+    <li id={`mail-${mail.id}`} className={cn("border-b border-border/60", open && "bg-card")}>
       <div
         role="button"
         tabIndex={0}
@@ -65,7 +66,7 @@ export default function InboxRow({
                 CHIPS[bucket]
               )}
             >
-              {sorted ? `Sorted to ${folder}` : "Not sorted"}
+              {bucket === "pinned" ? "Opened from Today" : sorted ? `Sorted to ${folder}` : "Not sorted"}
             </span>
             {mail.reason ? (
               <span className="truncate text-[11px] text-muted-foreground/80">{mail.reason}</span>
@@ -82,51 +83,16 @@ export default function InboxRow({
       </div>
 
       {open ? (
-        <div className="mb-5 ml-[22px] mr-1 rounded-xl border border-border/70 bg-background p-4">
-          <p className="text-[13px] leading-relaxed text-foreground/85">
-            {mail.summary || mail.preview || "No preview was captured for this message."}
-          </p>
-          {mail.summary && mail.preview ? (
-            <p className="mt-3 border-t border-border/60 pt-3 text-[12px] leading-relaxed text-muted-foreground">
-              {mail.preview}
-            </p>
-          ) : null}
-
-          <div className="mt-4 grid gap-1.5 text-[11px] text-muted-foreground sm:grid-cols-2">
-            <p className="truncate">
-              From <span className="text-foreground/80">{mail.from_email}</span>
-            </p>
-            <p className="truncate">
-              Filed in <span className="text-foreground/80">{folder}</span>
-            </p>
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <MoveToFolderMenu
-              folders={folders}
-              current={folder}
-              busy={busy}
-              onSelect={onMove}
-            />
-            {mail.needs_reply ? (
-              <button
-                type="button"
-                onClick={onHandled}
-                disabled={busy}
-                title="Mark handled"
-                aria-label="Mark handled"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border/80 text-muted-foreground transition-colors duration-200 hover:border-foreground/30 hover:text-foreground disabled:opacity-50"
-              >
-                <Check className="h-3.5 w-3.5" strokeWidth={2.25} />
-              </button>
-            ) : null}
-            <MailActionsMenu
-              webLink={mail.web_link}
-              onOpenDetail={onOpenDetail}
-              onReply={onReply}
-            />
-          </div>
-        </div>
+        <MailExpandedPanel
+          mail={mail}
+          folders={folders}
+          busy={busy}
+          className="mb-5 ml-[22px] mr-1"
+          onMove={onMove}
+          onHandled={onHandled}
+          onOpenDetail={onOpenDetail}
+          onReply={onReply}
+        />
       ) : null}
     </li>
   );

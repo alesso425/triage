@@ -89,7 +89,12 @@ export const getDashboard = createServerFn({ method: "GET" })
           { sort: "-received_at", limit: 12 }
         ),
         base44.entities.MailMessage.filter(
-          { source: focused, needs_reply: false, importance: "high" },
+          {
+            source: focused,
+            needs_reply: false,
+            importance: "high",
+            tracking_dismissed: { $ne: true },
+          },
           { sort: "-received_at", limit: 6 }
         ),
         base44.entities.MailMessage.count({ source: focused, needs_reply: true }),
@@ -97,6 +102,7 @@ export const getDashboard = createServerFn({ method: "GET" })
           source: focused,
           needs_reply: false,
           importance: "high",
+          tracking_dismissed: { $ne: true },
         }),
         loadFolders(base44),
         folderCounts(base44, focused),
@@ -122,6 +128,12 @@ export const getDashboard = createServerFn({ method: "GET" })
     folderList.sort((a, b) => b.count - a.count);
     folderList.splice(6);
 
+    // Every folder of the mailbox, for the move menu on a Today reply row.
+    const folderOptions = mailboxFolders.map((folder) => ({
+      name: folder.name,
+      tint: folder.tint || "#8A8A85",
+    }));
+
     const missingAccounts =
       linked && mailboxFolders.length === 0 ? [mailbox?.label || "This mailbox"] : [];
 
@@ -138,6 +150,7 @@ export const getDashboard = createServerFn({ method: "GET" })
       replies: replyPage.items ?? [],
       tracked: trackedPage.items ?? [],
       folders: folderList,
+      folderOptions,
       stats: { replies: replyCount, tracked: trackedCount, filed, total },
     };
   });
@@ -246,6 +259,15 @@ export const markHandled = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.string() }))
   .handler(async ({ data, context }) =>
     context.getBase44().entities.MailMessage.update(data.id, { needs_reply: false })
+  );
+
+// Leaving Worth tracking only stops the watching — the message keeps its folder
+// and its handled state.
+export const dismissTracking = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string() }))
+  .handler(async ({ data, context }) =>
+    context.getBase44().entities.MailMessage.update(data.id, { tracking_dismissed: true })
   );
 
 export const rerunAutomation = createServerFn({ method: "POST" })
@@ -571,7 +593,12 @@ function inboxBucket(mail) {
 
 export const getInboxView = createServerFn({ method: "GET" })
   .middleware([requireUser])
-  .validator(z.object({ query: z.string().max(120).optional() }))
+  .validator(
+    z.object({
+      query: z.string().max(120).optional(),
+      focusId: z.string().optional(),
+    })
+  )
   .handler(async ({ data, context }) => {
     const base44 = context.getBase44();
     const { focused, sources } = await getFocus(base44);
@@ -602,8 +629,19 @@ export const getInboxView = createServerFn({ method: "GET" })
       .map((mail) => ({ ...mail, bucket: inboxBucket(mail) }))
       .filter((mail) => mail.bucket);
 
+    // A message opened from Today may already be filed, so it isn't in the list
+    // above. Fetch it and show it at the top instead of losing the link.
+    let pinned = null;
+    if (data?.focusId && !items.some((mail) => mail.id === data.focusId)) {
+      const record = await base44.entities.MailMessage.get(data.focusId).catch((error) => {
+        if (error?.status === 404) return null;
+        throw error;
+      });
+      if (record && record.source === focused) pinned = { ...record, bucket: "pinned" };
+    }
+
     return {
-      items,
+      items: pinned ? [pinned, ...items] : items,
       filed,
       counts: {
         reply: items.filter((mail) => mail.bucket === "reply").length,

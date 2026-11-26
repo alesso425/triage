@@ -74,6 +74,11 @@
     "classified": {
       "type": "boolean",
       "default": false
+    },
+    "tracking_dismissed": {
+      "type": "boolean",
+      "default": false,
+      "description": "Set when the user says this message no longer needs watching, so it leaves Worth tracking."
     }
   },
   "required": [

@@ -17,6 +17,7 @@ import {
   getSources,
   isSetupComplete,
   loadFolders,
+  loadSetup,
   providerCache,
   providerFolders,
   refreshSourceFolders,
@@ -590,4 +591,53 @@ export const disconnectMailbox = createServerFn({ method: "POST" })
       throw new Error("Only added IMAP mailboxes can be disconnected here.");
     }
     return disconnectImapAccount(context.getBase44(), data.source);
+  });
+
+// The evening run, kept to the hours the Bedtime Triage dropdown offers.
+const BEDTIME_START = 18 * 60;
+const BEDTIME_END = 23 * 60 + 55;
+
+function minutesOf(value) {
+  const [hour, minute] = String(value).split(":").map(Number);
+  return hour * 60 + minute;
+}
+
+export const getBedtime = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    const setup = await loadSetup(context.getBase44());
+    return {
+      enabled: Boolean(setup?.bedtime_enabled),
+      time: setup?.bedtime_time || "21:00",
+      lastRun: setup?.bedtime_last_run || "",
+    };
+  });
+
+export const saveBedtime = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ enabled: z.boolean(), time: z.string().min(4).max(5) }))
+  .handler(async ({ data, context }) => {
+    const minutes = minutesOf(data.time);
+    if (!Number.isFinite(minutes) || minutes < BEDTIME_START || minutes > BEDTIME_END) {
+      throw new Error("Choose a time between 6:00 PM and 11:55 PM.");
+    }
+
+    const base44 = context.getBase44();
+    const setup = await loadSetup(base44);
+    if (setup) {
+      await base44.entities.TriageSetup.update(setup.id, {
+        bedtime_enabled: data.enabled,
+        bedtime_time: data.time,
+      });
+    } else {
+      await base44.entities.TriageSetup.create({
+        setup_complete: false,
+        folder_count: 0,
+        focused_source: "gmail",
+        bedtime_enabled: data.enabled,
+        bedtime_time: data.time,
+      });
+    }
+
+    return { enabled: data.enabled, time: data.time };
   });

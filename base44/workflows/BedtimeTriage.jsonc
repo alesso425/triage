@@ -1,0 +1,46 @@
+{
+  "name": "Bedtime Triage",
+  "description": "Checks in every five minutes through the evening and, at the saved Bedtime Triage time, runs the same folder check, inbox sync and sorting as the morning run, then sends the alert.",
+  "trigger": {
+    "condition": null,
+    "config": {
+      "trigger_type": "scheduled",
+      "events": [],
+      "schedule_mode": "recurring",
+      "cron_expression": "*/5 18-23 * * *",
+      "one_time_date": null,
+      "timezone": "America/New_York",
+      "interval_value": null,
+      "interval_unit": null,
+      "interval_anchor": null,
+      "ends_type": "never",
+      "ends_on_date": null,
+      "ends_after_count": null
+    }
+  },
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "name": "bedtime_triage",
+      "version": "1.0",
+      "namespace": "base44"
+    },
+    "do": [
+      {
+        "bedtime_check": {
+          "call": "invoke_server_route",
+          "with": {
+            "path": "/api/bedtime-sync",
+            "method": "POST",
+            "body": {}
+          },
+          "then": "end",
+          "x-base44": {
+            "title": "Run Bedtime Triage at the set time",
+            "description": "Silent until the saved time"
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Check, Pencil, X } from "lucide-react";
+import { ArrowUpRight, Check, Pencil, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { renameFolder } from "@/lib/server-fns";
 
@@ -64,6 +64,13 @@ export default function FolderRow({ folder, onRenamed }) {
             >
               <X className="h-4 w-4" strokeWidth={2} />
             </button>
+            <Link
+              to="/rules"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/70 bg-card px-2.5 py-1.5 text-[11px] leading-none text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+            >
+              Rules
+              <ArrowUpRight className="h-3 w-3" strokeWidth={2} />
+            </Link>
           </>
         ) : (
           <>
@@ -95,22 +102,22 @@ export default function FolderRow({ folder, onRenamed }) {
         )}
       </div>
 
-      {rules.length ? (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-4">
-          <span className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground/70">
-            Rules
-          </span>
-          {rules.map((rule) => (
-            <Link
-              key={rule.id}
-              to="/rules"
-              className="rounded-full border border-border/70 bg-card px-2 py-0.5 text-[11px] leading-tight text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
-            >
-              {rule.match_value}
-            </Link>
-          ))}
-        </div>
-      ) : null}
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-4">
+        <span className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground/70">
+          {rules.length === 0
+            ? "No rules"
+            : `${rules.length} ${rules.length === 1 ? "rule" : "rules"}`}
+        </span>
+        {rules.map((rule) => (
+          <Link
+            key={rule.id}
+            to="/rules"
+            className="rounded-full border border-border/70 bg-card px-2 py-0.5 text-[11px] leading-tight text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+          >
+            {rule.match_value}
+          </Link>
+        ))}
+      </div>
     </li>
   );
 }

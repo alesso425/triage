@@ -235,6 +235,50 @@ export async function ensureProviderFolder(entry, name, cache) {
   return id;
 }
 
+// Re-reads the folders the account itself has, so a folder renamed, deleted or
+// created on the server is picked up before automation runs against the mapping.
+export async function refreshSourceFolders(base44, entry) {
+  const folders = (await loadFolders(base44)).filter(
+    (folder) => (folder.source || "outlook") === entry.source
+  );
+  if (!folders.length) return { repaired: 0, created: 0 };
+
+  return withImapEntry(entry, async (session) => {
+    const cache = await providerCache(session).catch(() => []);
+    // An unreadable folder list means the account didn't answer — never create
+    // anything from that, it would only duplicate what is already there.
+    if (!cache.length) return { repaired: 0, created: 0 };
+    const idByName = new Map(
+      cache.map((item) => [
+        String(item.displayName || item.name || "").toLowerCase(),
+        item.id,
+      ])
+    );
+    const updates = [];
+    let repaired = 0;
+    let created = 0;
+
+    for (const folder of folders) {
+      const id = idByName.get(folder.name.toLowerCase());
+      if (id) {
+        if (id !== folder.external_id) {
+          updates.push({ id: folder.id, external_id: id });
+          repaired += 1;
+        }
+        continue;
+      }
+      const path = await ensureProviderFolder(session, folder.name, cache);
+      if (path) {
+        updates.push({ id: folder.id, external_id: path });
+        created += 1;
+      }
+    }
+
+    if (updates.length) await base44.entities.MailFolder.bulkUpdate(updates);
+    return { repaired, created };
+  });
+}
+
 export async function fileInProvider(entry, record, target, cache) {
   if (entry.provider === "imap") {
     const path = await ensureProviderFolder(entry, target, cache);
@@ -307,6 +351,23 @@ async function syncSource(base44, entry, sourceFolders) {
   }
 
   return finishSync(base44, entry, sourceFolders, raw, cache);
+}
+
+// One mailbox's whole read: new inbox mail in, current rules applied.
+export async function syncMailbox(base44, source) {
+  const entry = await getSourceEntry(base44, source);
+  if (!entry) return { connected: false, imported: 0, classified: 0, filed: 0 };
+
+  const folders = (await loadFolders(base44)).filter(
+    (folder) => (folder.source || "outlook") === source
+  );
+  if (!folders.length) {
+    return { connected: true, needsSetup: true, imported: 0, classified: 0, filed: 0 };
+  }
+
+  const result = await syncSource(base44, entry, folders);
+  const answered = await clearAnsweredReplies(base44, source);
+  return { connected: true, answered, ...result };
 }
 
 async function finishSync(base44, entry, sourceFolders, raw, cache) {
@@ -508,6 +569,7 @@ export async function runSync(base44) {
       (folder) => (folder.source || "outlook") === entry.source
     );
     if (!sourceFolders.length) continue;
+    await refreshSourceFolders(base44, entry);
     const result = await syncSource(base44, entry, sourceFolders);
     imported += result.imported;
     classified += result.classified;

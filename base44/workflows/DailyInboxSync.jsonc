@@ -17,14 +17,14 @@
           },
           "then": "end",
           "x-base44": {
-            "title": "Read and file new mail",
-            "description": "Gmail and Outlook"
+            "title": "Re-read folders, sync inbox, send Your Daily Triage",
+            "description": "Same pass as the Automation tab"
           }
         }
       }
     ]
   },
-  "description": "Reads both mailboxes every morning at 7:00 and files anything new into its folders.",
+  "description": "Every morning at 7:00, re-reads the folders and rules of each linked mailbox, syncs the inbox connection, and sends the \u201cYour Daily Triage\u201d alert.",
   "name": "Daily Inbox Sync",
   "trigger": {
     "condition": null,

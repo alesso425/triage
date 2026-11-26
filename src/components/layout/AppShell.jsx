@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { LayoutDashboard, Inbox, Folder, SlidersHorizontal, Settings2 } from "lucide-react";
+import {
+  LayoutDashboard,
+  Inbox,
+  Folder,
+  SlidersHorizontal,
+  Settings2,
+  Zap,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import MailboxSwitcher from "@/components/layout/MailboxSwitcher";
 import { getMailboxes } from "@/lib/server-fns";
@@ -10,6 +17,7 @@ const NAV = [
   { to: "/inbox", label: "Inbox", icon: Inbox },
   { to: "/folders", label: "Folders", icon: Folder },
   { to: "/rules", label: "Rules", icon: SlidersHorizontal },
+  { to: "/automation", label: "Automation", icon: Zap },
 ];
 
 function NavItem({ item, active }) {

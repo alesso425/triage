@@ -19,9 +19,11 @@ import {
   loadFolders,
   providerCache,
   providerFolders,
+  refreshSourceFolders,
   runSync,
   saveFocus,
   sortGmailFirst,
+  syncMailbox,
   tintFor,
   withImapEntry,
 } from "@/lib/mail-core.server";
@@ -212,18 +214,32 @@ export const rerunAutomation = createServerFn({ method: "POST" })
     );
     if (!folders.length) return { needsSetup: true };
 
+    // 1. Re-read which folders the account actually has, and repair the mapping.
+    const refresh = await refreshSourceFolders(base44, entry);
+
+    // 2. Sync the connection so every new and recent message is accounted for.
+    const sync = await syncMailbox(base44, focused);
+
+    // 3. Read the whole account again against the current folders and rules.
     const page = await base44.entities.MailMessage.filter(
       { source: focused },
       { sort: "-received_at", limit: 100 }
     );
     const messages = page.items ?? [];
-    if (!messages.length) return { scanned: 0, classified: 0, filed: 0 };
+    const result = messages.length
+      ? await withImapEntry(entry, async (session) => {
+          const cache = await providerCache(session).catch(() => []);
+          return applyAutomation(base44, session, folders, messages, cache, true);
+        })
+      : { classified: 0, filed: 0 };
 
-    const result = await withImapEntry(entry, async (session) => {
-      const cache = await providerCache(session).catch(() => []);
-      return applyAutomation(base44, session, folders, messages, cache, true);
-    });
-    return { scanned: messages.length, ...result };
+    return {
+      scanned: messages.length,
+      imported: sync.imported || 0,
+      repaired: refresh.repaired,
+      created: refresh.created,
+      ...result,
+    };
   });
 
 export const renameFolder = createServerFn({ method: "POST" })

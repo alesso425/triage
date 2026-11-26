@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Plus, RefreshCw, X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { deleteRule, getFolders, rerunAutomation, saveRule, toggleRule } from "@/lib/server-fns";
+import { deleteRule, getFolders, saveRule, toggleRule } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_authed/rules")({
   component: RulesPage,
@@ -16,8 +16,6 @@ function RulesPage() {
   const [matchValue, setMatchValue] = useState("");
   const [target, setTarget] = useState("");
   const [busy, setBusy] = useState(false);
-  const [rerunning, setRerunning] = useState(false);
-  const [note, setNote] = useState("");
 
   const load = useCallback(async () => {
     const data = await getFolders();
@@ -54,28 +52,6 @@ function RulesPage() {
     await deleteRule({ data: { id: rule.id } });
   };
 
-  const rerun = async () => {
-    setRerunning(true);
-    setNote("");
-    try {
-      const result = await rerunAutomation();
-      if (result.error) {
-        setNote(result.error);
-      } else if (result.needsSetup) {
-        setNote("Choose your folders in Setup Triage first.");
-      } else {
-        setNote(
-          `Re-read ${result.scanned} messages · sorted ${result.classified} · filed ${result.filed}`
-        );
-        await load();
-      }
-    } catch {
-      setNote("That didn’t finish. Try again in a moment.");
-    } finally {
-      setRerunning(false);
-    }
-  };
-
   const folderNames = [...new Set(folders.map((folder) => folder.name))];
 
   const groups = [];
@@ -100,30 +76,7 @@ function RulesPage() {
         A rule always wins — anything it doesn’t claim is sorted by Triage’s own reading.
       </p>
 
-      <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border/70 bg-card px-6 py-5">
-        <div>
-          <p className="text-sm font-medium">Re-run the automation</p>
-          <p className="mt-1 max-w-md text-[13px] leading-relaxed text-muted-foreground">
-            Once you’ve set new rules, re-read every message Triage has scanned and sort the whole
-            account again.
-          </p>
-          {note ? <p className="mt-2 text-xs text-[#3F5B4A]">{note}</p> : null}
-        </div>
-        <button
-          type="button"
-          onClick={rerun}
-          disabled={rerunning}
-          className="inline-flex items-center gap-2 rounded-full bg-foreground px-4 py-2.5 text-xs text-background transition-opacity hover:opacity-85 disabled:opacity-50"
-        >
-          <RefreshCw
-            className={cn("h-3.5 w-3.5", rerunning && "animate-spin")}
-            strokeWidth={2}
-          />
-          {rerunning ? "Re-running" : "Re-run automation"}
-        </button>
-      </div>
-
-      <section className="mt-12">
+      <section className="mt-8">
         <div className="flex items-baseline justify-between">
           <h2 className="font-display text-[26px] leading-none">Your rules</h2>
           <span className="font-mono text-[11px] text-muted-foreground">

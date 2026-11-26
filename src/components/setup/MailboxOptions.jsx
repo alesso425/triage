@@ -29,7 +29,7 @@ export default function MailboxOptions({ account }) {
           : "Approve the Google connection in your Base44 chat, then reload this page."}
       </p>
       <p className="mt-1 max-w-xl text-[12px] leading-relaxed text-muted-foreground">
-        Outlook, iCloud and Yahoo aren’t supported yet — Gmail is the only mailbox Triage can file.
+        Other mailboxes aren’t supported yet — Gmail is the only one Triage can file.
       </p>
     </section>
   );

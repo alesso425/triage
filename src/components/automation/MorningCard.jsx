@@ -3,8 +3,8 @@ import { Bell, Sunrise } from "lucide-react";
 import { getMorning, saveMorning } from "@/lib/server-fns";
 import { labelFor, optionsFor, timeSlots } from "@/lib/time-slots";
 
-// Every five minutes from 5:00 AM to 11:55 AM, matching the morning workflow's check.
-const SLOTS = timeSlots(5, 11);
+// Every five minutes from 4:00 AM to 12:00 PM, matching the morning workflow's check.
+const SLOTS = timeSlots(4, 12, 0);
 
 export default function MorningCard({ mailboxLabel }) {
   const [time, setTime] = useState("07:00");

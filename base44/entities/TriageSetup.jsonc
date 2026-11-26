@@ -18,7 +18,7 @@
     "morning_time": {
       "type": "string",
       "default": "07:00",
-      "description": "Local time of the morning triage, 24-hour HH:MM between 05:00 and 11:55."
+      "description": "Local time of the morning triage, 24-hour HH:MM between 04:00 and 12:00."
     },
     "morning_last_run": {
       "type": "string",

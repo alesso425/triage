@@ -644,8 +644,8 @@ export const saveBedtime = createServerFn({ method: "POST" })
 
 // The morning run, kept to the hours the morning dropdown offers. There is no
 // switch for it: its notification is turned off in the phone's app settings.
-const MORNING_START = 5 * 60;
-const MORNING_END = 11 * 60 + 55;
+const MORNING_START = 4 * 60;
+const MORNING_END = 12 * 60;
 
 export const getMorning = createServerFn({ method: "GET" })
   .middleware([requireUser])
@@ -660,7 +660,7 @@ export const saveMorning = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const minutes = minutesOf(data.time);
     if (!Number.isFinite(minutes) || minutes < MORNING_START || minutes > MORNING_END) {
-      throw new Error("Choose a time between 5:00 AM and 11:55 AM.");
+      throw new Error("Choose a time between 4:00 AM and 12:00 PM.");
     }
 
     const base44 = context.getBase44();

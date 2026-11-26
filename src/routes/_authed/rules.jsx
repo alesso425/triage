@@ -78,6 +78,21 @@ function RulesPage() {
 
   const folderNames = [...new Set(folders.map((folder) => folder.name))];
 
+  const groups = [];
+  for (const name of folderNames) {
+    const items = rules.filter((rule) => rule.target_folder === name);
+    if (items.length) groups.push({ name, items });
+  }
+  for (const rule of rules) {
+    if (folderNames.includes(rule.target_folder)) continue;
+    let group = groups.find((entry) => entry.name === rule.target_folder);
+    if (!group) {
+      group = { name: rule.target_folder, items: [] };
+      groups.push(group);
+    }
+    group.items.push(rule);
+  }
+
   return (
     <div className="mx-auto max-w-4xl">
       <h1 className="font-display text-[42px] leading-none tracking-tight md:text-[52px]">Rules</h1>
@@ -116,49 +131,60 @@ function RulesPage() {
           </span>
         </div>
 
-        <ul className="mt-4 divide-y divide-border/60 border-y border-border/60">
-          {rules.map((rule) => (
-            <li key={rule.id} className="flex items-center gap-4 py-3.5">
-              <button
-                type="button"
-                onClick={() => flip(rule)}
-                aria-pressed={rule.enabled}
-                className={cn(
-                  "relative h-5 w-9 shrink-0 rounded-full transition-colors duration-200",
-                  rule.enabled ? "bg-[#3F5B4A]" : "bg-border"
-                )}
-              >
-                <span
-                  className={cn(
-                    "absolute top-0.5 h-4 w-4 rounded-full bg-card shadow-sm transition-transform duration-200",
-                    rule.enabled ? "translate-x-4" : "translate-x-0.5"
-                  )}
-                />
-              </button>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px]">
-                  When a message mentions “{rule.match_value}”
-                </p>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  → {rule.target_folder} · {rule.matched_count || 0} filed
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => remove(rule)}
-                aria-label="Delete rule"
-                className="rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-              >
-                <X className="h-3.5 w-3.5" strokeWidth={2} />
-              </button>
-            </li>
-          ))}
-          {rules.length === 0 ? (
-            <li className="py-10 text-center text-[13px] text-muted-foreground">
-              No rules yet — add one below.
-            </li>
-          ) : null}
-        </ul>
+        {groups.length === 0 ? (
+          <p className="mt-6 border-y border-border/60 py-10 text-center text-[13px] text-muted-foreground">
+            No rules yet — add one below.
+          </p>
+        ) : null}
+
+        {groups.map((group) => (
+          <div key={group.name} className="mt-7">
+            <div className="flex items-baseline justify-between gap-3">
+              <h3 className="text-sm font-medium tracking-tight">{group.name}</h3>
+              <span className="font-mono text-[11px] text-muted-foreground">
+                {group.items.length}
+              </span>
+            </div>
+            <ul className="mt-2 divide-y divide-border/60 border-y border-border/60">
+              {group.items.map((rule) => (
+                <li key={rule.id} className="flex items-center gap-4 py-3.5">
+                  <button
+                    type="button"
+                    onClick={() => flip(rule)}
+                    aria-pressed={rule.enabled}
+                    className={cn(
+                      "relative h-5 w-9 shrink-0 rounded-full transition-colors duration-200",
+                      rule.enabled ? "bg-[#3F5B4A]" : "bg-border"
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "absolute top-0.5 h-4 w-4 rounded-full bg-card shadow-sm transition-transform duration-200",
+                        rule.enabled ? "translate-x-4" : "translate-x-0.5"
+                      )}
+                    />
+                  </button>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13px]">
+                      When a message mentions “{rule.match_value}”
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      {rule.matched_count || 0} filed
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => remove(rule)}
+                    aria-label="Delete rule"
+                    className="rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                  >
+                    <X className="h-3.5 w-3.5" strokeWidth={2} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
 
         <div className="mt-6 flex flex-col gap-2 sm:flex-row">
           <Input

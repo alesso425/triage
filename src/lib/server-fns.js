@@ -139,25 +139,6 @@ export const listMessages = createServerFn({ method: "GET" })
     return page.items ?? [];
   });
 
-export const getAutomation = createServerFn({ method: "GET" })
-  .middleware([requireUser])
-  .handler(async ({ context }) => {
-    const base44 = context.getBase44();
-    const where = {
-      source: "gmail",
-      folder: { $ne: "Inbox" },
-      needs_reply: false,
-      importance: { $ne: "high" },
-    };
-
-    const [page, total] = await Promise.all([
-      base44.entities.MailMessage.filter(where, { sort: "-received_at", limit: 60 }),
-      base44.entities.MailMessage.count(where),
-    ]);
-
-    return { items: page.items ?? [], total };
-  });
-
 export const fileMessage = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ id: z.string(), folder: z.string().min(1).max(60) }))
@@ -243,6 +224,11 @@ export const renameFolder = createServerFn({ method: "POST" })
     await base44.entities.MailMessage.updateMany(
       { source, folder: record.name },
       { $set: { folder: nextName } }
+    );
+
+    await base44.entities.FolderRule.updateMany(
+      { target_folder: record.name },
+      { $set: { target_folder: nextName } }
     );
 
     return base44.entities.MailFolder.update(data.id, { name: nextName });
@@ -381,38 +367,44 @@ export const getFolders = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     const base44 = context.getBase44();
     const sources = await getSources(base44);
-    const [folders, rulePage] = await Promise.all([
+    const [allFolders, rulePage] = await Promise.all([
       loadFolders(base44),
       base44.entities.FolderRule.list("-created_date", 100),
     ]);
+    const rules = Array.isArray(rulePage) ? rulePage : rulePage?.items ?? [];
+    const folders = allFolders.filter((folder) => (folder.source || "outlook") === "gmail");
 
     const withCounts = await Promise.all(
       folders.map(async (folder) => {
-        const source = folder.source || "outlook";
         const count = await base44.entities.MailMessage.count({
           folder: folder.name,
-          source,
+          source: "gmail",
         });
         return {
           id: folder.id,
           name: folder.name,
-          source,
-          label: SOURCE_LABELS[source] || source,
+          source: "gmail",
+          label: SOURCE_LABELS.gmail,
           tint: folder.tint || "#8A8A85",
           count,
+          rules: rules
+            .filter((rule) => rule.target_folder === folder.name)
+            .map((rule) => ({ id: rule.id, match_value: rule.match_value })),
         };
       })
     );
 
     return {
-      accounts: sortGmailFirst(sources).map((entry) => ({
-        source: entry.source,
-        label: SOURCE_LABELS[entry.source],
-        email: entry.account?.email || "",
-        primary: entry.source === "gmail",
-      })),
+      accounts: sortGmailFirst(sources)
+        .filter((entry) => entry.source === "gmail")
+        .map((entry) => ({
+          source: entry.source,
+          label: SOURCE_LABELS[entry.source],
+          email: entry.account?.email || "",
+          primary: true,
+        })),
       folders: withCounts,
-      rules: Array.isArray(rulePage) ? rulePage : rulePage?.items ?? [],
+      rules,
     };
   });
 

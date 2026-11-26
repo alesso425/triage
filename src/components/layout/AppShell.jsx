@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { LayoutDashboard, Inbox, Folder, SlidersHorizontal, Zap } from "lucide-react";
+import { LayoutDashboard, Inbox, Folder, SlidersHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
 import AccountBadge from "@/components/layout/AccountBadge";
 import { getConnectionState } from "@/lib/server-fns";
@@ -8,7 +8,6 @@ import { getConnectionState } from "@/lib/server-fns";
 const NAV = [
   { to: "/", label: "Today", icon: LayoutDashboard },
   { to: "/inbox", label: "Inbox", icon: Inbox },
-  { to: "/automation", label: "Automation", icon: Zap },
   { to: "/folders", label: "Folders", icon: Folder },
   { to: "/rules", label: "Rules", icon: SlidersHorizontal },
 ];

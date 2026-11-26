@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Check, Pencil, X } from "lucide-react";
-import { Input } from "@/components/ui/input";
-import { getFolders, renameFolder } from "@/lib/server-fns";
+import { RefreshCw } from "lucide-react";
+import { cn } from "@/lib/utils";
+import FolderRow from "@/components/folders/FolderRow";
+import { getFolders } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_authed/folders/")({
   component: FoldersPage,
@@ -12,9 +13,7 @@ export const Route = createFileRoute("/_authed/folders/")({
 function FoldersPage() {
   const [accounts, setAccounts] = useState([]);
   const [folders, setFolders] = useState([]);
-  const [editing, setEditing] = useState(null);
-  const [draft, setDraft] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     const data = await getFolders();
@@ -26,30 +25,34 @@ function FoldersPage() {
     load();
   }, [load]);
 
-  const startEdit = (folder) => {
-    setEditing(folder.id);
-    setDraft(folder.name);
-  };
-
-  const save = async (folder) => {
-    const name = draft.trim();
-    if (!name || name === folder.name) {
-      setEditing(null);
-      return;
-    }
-    setSaving(true);
+  const refresh = async () => {
+    setRefreshing(true);
     try {
-      await renameFolder({ data: { id: folder.id, name } });
-      setEditing(null);
       await load();
     } finally {
-      setSaving(false);
+      setRefreshing(false);
     }
   };
 
   return (
     <div className="mx-auto max-w-4xl">
-      <h1 className="font-display text-[42px] leading-none tracking-tight md:text-[52px]">Folders</h1>
+      <div className="flex items-start justify-between gap-4">
+        <h1 className="font-display text-[42px] leading-none tracking-tight md:text-[52px]">
+          Folders
+        </h1>
+        <button
+          type="button"
+          onClick={refresh}
+          disabled={refreshing}
+          className="mt-1.5 inline-flex shrink-0 items-center gap-2 rounded-full border border-border/70 bg-card px-3.5 py-2 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+        >
+          <RefreshCw
+            className={cn("h-3.5 w-3.5", refreshing && "animate-spin")}
+            strokeWidth={2}
+          />
+          {refreshing ? "Refreshing" : "Refresh"}
+        </button>
+      </div>
       <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
         Open any folder to read it as its own inbox, or rename one — the name changes in Gmail too.
       </p>
@@ -73,66 +76,7 @@ function FoldersPage() {
 
             <ul className="mt-4 divide-y divide-border/60 border-y border-border/60">
               {owned.map((folder) => (
-                <li key={folder.id} className="flex items-center gap-3 py-3.5">
-                  {editing === folder.id ? (
-                    <>
-                      <Input
-                        value={draft}
-                        onChange={(event) => setDraft(event.target.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") save(folder);
-                          if (event.key === "Escape") setEditing(null);
-                        }}
-                        autoFocus
-                        className="h-9 flex-1 rounded-lg border-border/70 bg-card text-sm"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => save(folder)}
-                        disabled={saving}
-                        aria-label="Save name"
-                        className="rounded-full p-1.5 text-[#3F5B4A] transition-colors hover:bg-secondary disabled:opacity-50"
-                      >
-                        <Check className="h-4 w-4" strokeWidth={2.5} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditing(null)}
-                        aria-label="Cancel rename"
-                        className="rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                      >
-                        <X className="h-4 w-4" strokeWidth={2} />
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <Link
-                        to="/folders/$folderId"
-                        params={{ folderId: folder.id }}
-                        className="flex min-w-0 flex-1 items-center gap-2.5"
-                      >
-                        <span
-                          className="h-1.5 w-1.5 shrink-0 rounded-full"
-                          style={{ backgroundColor: folder.tint }}
-                        />
-                        <span className="truncate font-display text-[19px] leading-none underline-offset-4 hover:underline">
-                          {folder.name}
-                        </span>
-                      </Link>
-                      <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
-                        {folder.count}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => startEdit(folder)}
-                        aria-label={`Rename ${folder.name}`}
-                        className="shrink-0 rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-                      >
-                        <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      </button>
-                    </>
-                  )}
-                </li>
+                <FolderRow key={folder.id} folder={folder} onRenamed={load} />
               ))}
               {owned.length === 0 ? (
                 <li className="py-8 text-center text-[13px] text-muted-foreground">

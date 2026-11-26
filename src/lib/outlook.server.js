@@ -34,6 +34,27 @@ export async function fetchInboxMessages(accessToken, top = 40) {
   return data?.value ?? [];
 }
 
+// One page of mail older than `before` (ISO timestamp), newest first, so the
+// backfill walks further back into the inbox on every pass.
+export async function fetchInboxOlderPage(accessToken, { top = 40, before = "" } = {}) {
+  const filter = before
+    ? `&$filter=${encodeURIComponent(`receivedDateTime lt ${before}`)}`
+    : "";
+  const data = await graphRequest(
+    accessToken,
+    `/me/mailFolders/inbox/messages?$top=${top}&$select=${MESSAGE_SELECT}&$orderby=receivedDateTime desc${filter}`
+  );
+  return data?.value ?? [];
+}
+
+export async function outlookInboxTotal(accessToken) {
+  const folder = await graphRequest(
+    accessToken,
+    "/me/mailFolders/inbox?$select=totalItemCount"
+  ).catch(() => null);
+  return Number(folder?.totalItemCount || 0);
+}
+
 export async function fetchMailFolders(accessToken) {
   const data = await graphRequest(
     accessToken,

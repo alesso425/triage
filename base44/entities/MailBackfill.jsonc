@@ -1,0 +1,72 @@
+{
+  "name": "MailBackfill",
+  "type": "object",
+  "properties": {
+    "source": {
+      "type": "string",
+      "description": "Mailbox key this progress belongs to: gmail, outlook, or imap:<MailAccount id>."
+    },
+    "cursor": {
+      "type": "string",
+      "description": "Where the next older batch starts, in the mailbox's own terms."
+    },
+    "total": {
+      "type": "number",
+      "default": 0,
+      "description": "How many messages the inbox held when the backfill started."
+    },
+    "processed": {
+      "type": "number",
+      "default": 0,
+      "description": "How many older messages have been read so far."
+    },
+    "complete": {
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "required": [
+    "source"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}

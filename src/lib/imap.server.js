@@ -270,6 +270,33 @@ export async function fetchImapInboxMessages(config, limit = 30) {
   return withImap(config, (client) => imapInboxOn(client, limit));
 }
 
+export async function imapInboxTotalOn(client) {
+  const selected = await client.command('SELECT "INBOX"');
+  const exists = selected
+    .map((item) => item.text)
+    .find((text) => /^\* \d+ EXISTS/i.test(text));
+  return exists ? Number(exists.match(/\d+/)[0]) : 0;
+}
+
+// The newest `limit` messages whose UID is below `beforeUid`, so each pass
+// reaches further back into the inbox.
+export async function imapInboxPageOn(client, limit = 40, beforeUid = 0) {
+  await client.command('SELECT "INBOX"');
+  const found = await client.command("UID SEARCH ALL");
+  const uids = uidsFrom(found)
+    .map(Number)
+    .filter((uid) => Number.isFinite(uid))
+    .sort((a, b) => a - b);
+  const older = beforeUid ? uids.filter((uid) => uid < beforeUid) : uids;
+  const slice = older.slice(-limit);
+  if (!slice.length) return [];
+
+  const responses = await client.command(
+    `UID FETCH ${slice.join(",")} (UID FLAGS INTERNALDATE BODY.PEEK[HEADER.FIELDS (SUBJECT FROM DATE MESSAGE-ID)])`
+  );
+  return responses.map(parseFetchResponse).filter(Boolean);
+}
+
 export function toImapMessageRecord(message, entry) {
   const headers = message.headers || {};
   const sender = parseSender(headers.from || "");

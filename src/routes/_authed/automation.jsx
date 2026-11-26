@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
+import BackfillCard from "@/components/automation/BackfillCard";
 import BedtimeCard from "@/components/automation/BedtimeCard";
 import MorningCard from "@/components/automation/MorningCard";
 import { getFolders, rerunAutomation } from "@/lib/server-fns";
@@ -74,7 +75,8 @@ function AutomationPage() {
           <p className="text-sm font-medium">Re-run the automation</p>
           <p className="mt-1 max-w-md text-[13px] leading-relaxed text-muted-foreground">
             The same pass, right now: re-checks the folders and rules in {mailbox.label}, syncs the
-            inbox connection for new mail, then sorts the whole account again.
+            inbox connection, then re-sorts the latest 50 messages so recent mail is always
+            accounted for.
           </p>
           <p className="mt-2 font-mono text-[11px] text-muted-foreground">
             {folderCount} folders · {ruleCount} active rules
@@ -92,6 +94,8 @@ function AutomationPage() {
           {running ? "Re-running" : "Re-run automation"}
         </button>
       </div>
+
+      <BackfillCard />
     </div>
   );
 }

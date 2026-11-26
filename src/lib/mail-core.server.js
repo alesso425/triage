@@ -2,9 +2,11 @@ import {
   ensureFolder,
   fetchAccount,
   fetchInboxMessages,
+  fetchInboxOlderPage,
   fetchMailFolders,
   getOutlookConnection,
   moveMessage,
+  outlookInboxTotal,
   toMessageRecord,
 } from "@/lib/outlook.server";
 import {
@@ -12,8 +14,10 @@ import {
   fetchGmailAccount,
   fetchGmailInboxMessages,
   fetchGmailLabels,
+  fetchGmailOlderPage,
   fileGmailMessage,
   getGmailConnection,
+  gmailInboxTotal,
   threadHasSentReply,
   toGmailMessageRecord,
   unfileGmailMessage,
@@ -24,6 +28,8 @@ import {
   imapAnsweredIds,
   imapFoldersOn,
   imapInboxOn,
+  imapInboxPageOn,
+  imapInboxTotalOn,
   listImapFolders,
   moveImapMessage,
   moveImapMessageOn,
@@ -327,7 +333,7 @@ async function syncSource(base44, entry, sourceFolders) {
         );
         if (!exists) await ensureProviderFolder(session, folder.name, cache);
       }
-      const messages = await imapInboxOn(session.client, 30);
+      const messages = await imapInboxOn(session.client, 50);
       const raw = messages.map((message) => toImapMessageRecord(message, session));
       return finishSync(base44, session, sourceFolders, raw, cache);
     });
@@ -348,7 +354,7 @@ async function syncSource(base44, entry, sourceFolders) {
       if (!exists) await ensureProviderFolder(entry, folder.name, cache);
     }
     const labelNames = new Map(cache.map((label) => [label.id, label.name]));
-    const messages = await fetchGmailInboxMessages(token, 30);
+    const messages = await fetchGmailInboxMessages(token, 50);
     raw = messages.map((message) => toGmailMessageRecord(message, accountEmail, labelNames));
   } else {
     const token = entry.connection.accessToken;
@@ -360,7 +366,7 @@ async function syncSource(base44, entry, sourceFolders) {
       if (!exists) await ensureProviderFolder(entry, folder.name, cache);
     }
     const folderNamesById = new Map(cache.map((folder) => [folder.id, folder.displayName]));
-    const messages = await fetchInboxMessages(token, 40);
+    const messages = await fetchInboxMessages(token, 50);
     raw = messages.map((message) => toMessageRecord(message, folderNamesById, accountEmail));
   }
 
@@ -384,7 +390,7 @@ export async function syncMailbox(base44, source) {
   return { connected: true, answered, ...result };
 }
 
-async function finishSync(base44, entry, sourceFolders, raw, cache) {
+export async function finishSync(base44, entry, sourceFolders, raw, cache) {
   const externalIds = raw.map((record) => record.external_id);
   const existingPage = externalIds.length
     ? await base44.entities.MailMessage.filter(
@@ -438,7 +444,7 @@ export async function applyAutomation(base44, entry, sourceFolders, messages, ca
   const candidates = reclassify
     ? messages
     : messages.filter((record) => !record.classified);
-  const pending = candidates.slice(0, 30);
+  const pending = candidates.slice(0, 40);
 
   const verdicts = pending.length
     ? await classifyMessages(base44, pending, [...folderNames])
@@ -479,7 +485,9 @@ export async function applyAutomation(base44, entry, sourceFolders, messages, ca
     try {
       const renamed = await fileInProvider(entry, record, target, cache);
       if (renamed?.external_id) idUpdates.push({ id: record.id, external_id: renamed.external_id });
-      folderUpdates.push({ id: record.id, folder: target });
+      // Filed mail is dealt with: it leaves the inbox list instead of sitting
+      // there waiting for a reply that is no longer owed.
+      folderUpdates.push({ id: record.id, folder: target, needs_reply: false });
       if (rule) tally.set(rule.id, (tally.get(rule.id) || 0) + 1);
     } catch {
       // a single failed move should not stop the rest of the sync

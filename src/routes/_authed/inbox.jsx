@@ -25,7 +25,7 @@ const SECTIONS = [
   { id: "unsorted", title: "Couldn’t be sorted", note: "No folder fit, so Triage left them in the inbox." },
 ];
 
-const EMPTY_VIEW = { items: [], counts: {}, folders: [] };
+const EMPTY_VIEW = { items: [], counts: {}, folders: [], filed: 0 };
 
 function SegmentBar({ items, segment, counts, onSelect }) {
   return (
@@ -137,6 +137,11 @@ function InboxPage() {
       <p className="mt-3 text-sm text-muted-foreground">
         Only what needs you: replies you owe, important reading, and mail Triage couldn’t place.
       </p>
+      {view.filed ? (
+        <p className="mt-2 font-mono text-[11px] text-muted-foreground/80">
+          {view.filed} more already filed in your folders
+        </p>
+      ) : null}
 
       <div className="mt-8 flex flex-wrap items-center gap-2">
         <SegmentBar

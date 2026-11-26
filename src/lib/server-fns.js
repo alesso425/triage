@@ -1,6 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
+import {
+  backfillState as readBackfillState,
+  runBackfill as runBackfillBatch,
+} from "@/lib/backfill.server";
 import { getGmailConnection, renameGmailLabel } from "@/lib/gmail.server";
 import { renameImapFolder } from "@/lib/imap.server";
 import { getOutlookConnection, renameOutlookFolder } from "@/lib/outlook.server";
@@ -263,10 +267,10 @@ export const rerunAutomation = createServerFn({ method: "POST" })
     // 2. Sync the connection so every new and recent message is accounted for.
     const sync = await syncMailbox(base44, focused);
 
-    // 3. Read the whole account again against the current folders and rules.
+    // 3. Read the latest 50 again against the current folders and rules.
     const page = await base44.entities.MailMessage.filter(
       { source: focused },
-      { sort: "-received_at", limit: 100 }
+      { sort: "-received_at", limit: 50 }
     );
     const messages = page.items ?? [];
     const result = messages.length
@@ -284,6 +288,14 @@ export const rerunAutomation = createServerFn({ method: "POST" })
       ...result,
     };
   });
+
+export const getBackfillState = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => readBackfillState(context.getBase44()));
+
+export const runBackfill = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => runBackfillBatch(context.getBase44()));
 
 export const renameFolder = createServerFn({ method: "POST" })
   .middleware([requireUser])
@@ -567,10 +579,9 @@ export const getInboxView = createServerFn({ method: "GET" })
     await clearAnsweredReplies(base44, focused, sources);
     const needle = (data?.query || "").trim();
 
-    const clauses = [
-      { source: focused },
-      { $or: [{ needs_reply: true }, { importance: "high" }, { folder: "Inbox" }] },
-    ];
+    // Only mail still sitting in the inbox needs a decision. Anything already
+    // filed is handled, so it stays in its folder instead of this list.
+    const clauses = [{ source: focused }, { folder: "Inbox" }];
     if (needle) {
       clauses.push({
         $or: [
@@ -581,9 +592,10 @@ export const getInboxView = createServerFn({ method: "GET" })
       });
     }
 
-    const [page, folders] = await Promise.all([
+    const [page, folders, filed] = await Promise.all([
       base44.entities.MailMessage.filter({ $and: clauses }, { sort: "-received_at", limit: 200 }),
       loadFolders(base44),
+      base44.entities.MailMessage.count({ source: focused, folder: { $ne: "Inbox" } }),
     ]);
 
     const items = (page.items ?? [])
@@ -592,6 +604,7 @@ export const getInboxView = createServerFn({ method: "GET" })
 
     return {
       items,
+      filed,
       counts: {
         reply: items.filter((mail) => mail.bucket === "reply").length,
         important: items.filter((mail) => mail.bucket === "important").length,

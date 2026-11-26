@@ -49,12 +49,7 @@ function parseSender(value) {
   return { name: value || "Unknown sender", email: value || "" };
 }
 
-export async function fetchGmailInboxMessages(accessToken, max = 30) {
-  const list = await gmailRequest(
-    accessToken,
-    `/messages?maxResults=${max}&q=${encodeURIComponent("in:inbox")}`
-  );
-  const ids = (list?.messages ?? []).map((message) => message.id);
+async function gmailMetadata(accessToken, ids) {
   const messages = [];
 
   for (let index = 0; index < ids.length; index += 8) {
@@ -71,6 +66,32 @@ export async function fetchGmailInboxMessages(accessToken, max = 30) {
   }
 
   return messages;
+}
+
+export async function fetchGmailInboxMessages(accessToken, max = 30) {
+  const list = await gmailRequest(
+    accessToken,
+    `/messages?maxResults=${max}&q=${encodeURIComponent("in:inbox")}`
+  );
+  const ids = (list?.messages ?? []).map((message) => message.id);
+  return gmailMetadata(accessToken, ids);
+}
+
+// One page of mail older than `before` (epoch seconds), newest first, so the
+// backfill walks further back into the inbox on every pass.
+export async function fetchGmailOlderPage(accessToken, { max = 40, before = 0 } = {}) {
+  const query = before ? `in:inbox before:${before}` : "in:inbox";
+  const list = await gmailRequest(
+    accessToken,
+    `/messages?maxResults=${max}&q=${encodeURIComponent(query)}`
+  );
+  const ids = (list?.messages ?? []).map((message) => message.id);
+  return { messages: await gmailMetadata(accessToken, ids) };
+}
+
+export async function gmailInboxTotal(accessToken) {
+  const label = await gmailRequest(accessToken, "/labels/INBOX").catch(() => null);
+  return Number(label?.messagesTotal || 0);
 }
 
 export async function ensureGmailLabel(accessToken, name, knownLabels) {

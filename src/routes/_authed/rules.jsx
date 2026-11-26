@@ -62,7 +62,7 @@ function RulesPage() {
       if (result.error) {
         setNote(result.error);
       } else if (result.needsSetup) {
-        setNote("Choose your Gmail folders first.");
+        setNote("Choose your folders in Setup Triage first.");
       } else {
         setNote(
           `Re-read ${result.scanned} messages · sorted ${result.classified} · filed ${result.filed}`

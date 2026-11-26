@@ -83,9 +83,38 @@ export async function loadFolders(base44) {
   return pageItems(await base44.entities.MailFolder.filter({}, { limit: 200 }));
 }
 
-export async function isSetupComplete(base44) {
+export async function loadSetup(base44) {
   const list = pageItems(await base44.entities.TriageSetup.filter({}, { limit: 1 }));
-  return Boolean(list[0]?.setup_complete);
+  return list[0] || null;
+}
+
+export async function isSetupComplete(base44) {
+  const setup = await loadSetup(base44);
+  return Boolean(setup?.setup_complete);
+}
+
+// Which mailbox the app is showing. One mailbox at a time: Today, Inbox,
+// Folders and Rules all read from the source returned here.
+export async function getFocus(base44) {
+  const [sources, setup] = await Promise.all([getSources(base44), loadSetup(base44)]);
+  const ordered = sortGmailFirst(sources);
+  const available = ordered.map((entry) => entry.source);
+  const focused = available.includes(setup?.focused_source)
+    ? setup.focused_source
+    : available[0] || "gmail";
+  return { focused, sources: ordered, setup };
+}
+
+export async function saveFocus(base44, source) {
+  const setup = await loadSetup(base44);
+  if (setup) {
+    return base44.entities.TriageSetup.update(setup.id, { focused_source: source });
+  }
+  return base44.entities.TriageSetup.create({
+    setup_complete: false,
+    folder_count: 0,
+    focused_source: source,
+  });
 }
 
 export function matchesRule(record, rule) {

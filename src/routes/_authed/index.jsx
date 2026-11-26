@@ -19,6 +19,7 @@ export const Route = createFileRoute("/_authed/")({
 const EMPTY = {
   loading: true,
   connected: false,
+  mailbox: { label: "Gmail", email: "" },
   replies: [],
   tracked: [],
   folders: [],
@@ -84,7 +85,7 @@ function TodayPage() {
     await markHandled({ data: { id } });
   };
 
-  const { replies, tracked, folders, stats, connected, loading } = state;
+  const { replies, tracked, folders, stats, connected, loading, mailbox } = state;
   const isEmpty = stats.total === 0;
 
   return (
@@ -95,7 +96,7 @@ function TodayPage() {
             {format(today, "EEEE d MMMM")}
           </p>
           <h1 className="mt-3 font-display text-[42px] leading-[1.02] tracking-tight md:text-[56px]">
-            Your Gmail, sorted.
+            Your {mailbox.label}, sorted.
           </h1>
         </div>
         <button
@@ -112,11 +113,11 @@ function TodayPage() {
       <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
         {connected
           ? `${stats.replies} messages want an answer, ${stats.tracked} need watching. Everything else is already in its folder.`
-          : "Link Gmail and Triage will read your inbox, decide what needs you and file the rest."}
+          : `Link ${mailbox.label} and Triage will read your inbox, decide what needs you and file the rest.`}
       </p>
       {note ? <p className="mt-3 text-xs text-[#3F5B4A]">{note}</p> : null}
 
-      {!connected && !loading ? <ConnectPrompt /> : null}
+      {!connected && !loading ? <ConnectPrompt label={mailbox.label} /> : null}
       {state.missingAccounts?.length ? <SetupPrompt accounts={state.missingAccounts} /> : null}
 
       <StatStrip
@@ -135,7 +136,7 @@ function TodayPage() {
           <p className="mt-1 text-sm text-muted-foreground">
             {connected
               ? "Press Sync inbox to pull your most recent messages."
-              : "Approve the Google connection when you’re ready, then sync — nothing is read until then."}
+              : `Approve the ${mailbox.label} connection when you’re ready, then sync — nothing is read until then.`}
           </p>
         </div>
       ) : (

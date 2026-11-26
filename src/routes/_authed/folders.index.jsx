@@ -13,12 +13,14 @@ export const Route = createFileRoute("/_authed/folders/")({
 function FoldersPage() {
   const [accounts, setAccounts] = useState([]);
   const [folders, setFolders] = useState([]);
+  const [mailbox, setMailbox] = useState({ label: "Gmail" });
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     const data = await getFolders();
     setAccounts(data.accounts);
     setFolders(data.folders);
+    setMailbox(data.mailbox || { label: "Gmail" });
   }, []);
 
   useEffect(() => {
@@ -54,7 +56,8 @@ function FoldersPage() {
         </button>
       </div>
       <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
-        Open any folder to read it as its own inbox, or rename one — the name changes in Gmail too.
+        Open any folder to read it as its own inbox, or rename one — the name changes in{" "}
+        {mailbox.label} too.
       </p>
       <Link
         to="/setup"

@@ -9,6 +9,11 @@
     "folder_count": {
       "type": "number",
       "default": 0
+    },
+    "focused_source": {
+      "type": "string",
+      "default": "gmail",
+      "description": "The mailbox (provider) whose mail the app is currently showing."
     }
   },
   "required": [

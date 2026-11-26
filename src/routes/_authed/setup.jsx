@@ -69,20 +69,21 @@ function SetupPage() {
         Where should your mail live?
       </h1>
       <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
-        Triage reads every Gmail message, files what it can judge routine, and holds back the rest
-        for you. Pick the folders it may use — the ones already in your mailbox, new ones it should
-        create, or both. Sender rules come after this, from the Rules tab.
+        Triage reads every message in the mailbox you link, files what it can judge routine, and
+        holds back the rest for you. Pick the folders it may use — the ones already in your mailbox,
+        new ones it should create, or both. Sender rules come after this, from the Rules tab.
       </p>
 
-      <MailboxOptions account={state?.accounts[0] || null} />
+      <MailboxOptions accounts={state?.accounts || []} />
 
       {state?.accounts.map((account) => (
-        <AccountFolderPicker
-          key={account.source}
-          account={account}
-          value={draft[account.source] || { existing: [], newFolders: [] }}
-          onChange={(next) => setDraft((prev) => ({ ...prev, [account.source]: next }))}
-        />
+        <div key={account.source} id={`mailbox-${account.source}`} className="scroll-mt-8">
+          <AccountFolderPicker
+            account={account}
+            value={draft[account.source] || { existing: [], newFolders: [] }}
+            onChange={(next) => setDraft((prev) => ({ ...prev, [account.source]: next }))}
+          />
+        </div>
       ))}
 
       {state && state.accounts.length > 0 ? (

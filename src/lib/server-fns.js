@@ -2,7 +2,11 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
 import { fetchGmailLabels, getGmailConnection, renameGmailLabel } from "@/lib/gmail.server";
-import { getOutlookConnection, renameOutlookFolder } from "@/lib/outlook.server";
+import {
+  fetchMailFolders,
+  getOutlookConnection,
+  renameOutlookFolder,
+} from "@/lib/outlook.server";
 import {
   SOURCE_LABELS,
   SUGGESTED_FOLDERS,
@@ -10,70 +14,94 @@ import {
   clearAnsweredReplies,
   ensureProviderFolder,
   fileInProvider,
+  getFocus,
   getSources,
   isSetupComplete,
   loadFolders,
   providerFolders,
   runSync,
+  saveFocus,
   sortGmailFirst,
   tintFor,
 } from "@/lib/mail-core.server";
 
-export const getConnectionState = createServerFn({ method: "GET" })
+export const getMailboxes = createServerFn({ method: "GET" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
-    const sources = await getSources(context.getBase44());
+    const { focused, sources } = await getFocus(context.getBase44());
     return {
-      accounts: sortGmailFirst(sources)
-        .filter((entry) => entry.source === "gmail")
-        .map((entry) => ({
-          source: entry.source,
-          label: SOURCE_LABELS[entry.source],
-          name: entry.account?.name || "",
-          email: entry.account?.email || "",
-          primary: entry.source === "gmail",
-        })),
+      focused,
+      accounts: sources.map((entry) => ({
+        source: entry.source,
+        label: SOURCE_LABELS[entry.source],
+        name: entry.account?.name || "",
+        email: entry.account?.email || "",
+        focused: entry.source === focused,
+      })),
     };
+  });
+
+export const setFocusedMailbox = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ source: z.enum(["outlook", "gmail"]) }))
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const sources = await getSources(base44);
+    if (!sources.some((entry) => entry.source === data.source)) {
+      throw new Error("That mailbox isn’t connected.");
+    }
+    await saveFocus(base44, data.source);
+    return { focused: data.source };
+  });
+
+export const checkMailbox = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ source: z.enum(["outlook", "gmail"]) }))
+  .handler(async ({ data, context }) => {
+    const sources = await getSources(context.getBase44());
+    const entry = sources.find((item) => item.source === data.source);
+    return { connected: Boolean(entry), email: entry?.account?.email || "" };
   });
 
 export const getDashboard = createServerFn({ method: "GET" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
     const base44 = context.getBase44();
-    const sources = await getSources(base44);
-    const gmailLinked = sources.some((entry) => entry.source === "gmail");
+    const { focused, sources } = await getFocus(base44);
+    const mailbox = sources.find((entry) => entry.source === focused);
+    const linked = Boolean(mailbox);
 
     const [replyPage, trackedPage, replyCount, trackedCount, total, filed, folders] =
       await Promise.all([
         base44.entities.MailMessage.filter(
-          { source: "gmail", needs_reply: true },
+          { source: focused, needs_reply: true },
           { sort: "-received_at", limit: 12 }
         ),
         base44.entities.MailMessage.filter(
-          { source: "gmail", needs_reply: false, importance: "high" },
+          { source: focused, needs_reply: false, importance: "high" },
           { sort: "-received_at", limit: 6 }
         ),
-        base44.entities.MailMessage.count({ source: "gmail", needs_reply: true }),
+        base44.entities.MailMessage.count({ source: focused, needs_reply: true }),
         base44.entities.MailMessage.count({
-          source: "gmail",
+          source: focused,
           needs_reply: false,
           importance: "high",
         }),
-        base44.entities.MailMessage.count({ source: "gmail" }),
-        base44.entities.MailMessage.count({ source: "gmail", folder: { $ne: "Inbox" } }),
+        base44.entities.MailMessage.count({ source: focused }),
+        base44.entities.MailMessage.count({ source: focused, folder: { $ne: "Inbox" } }),
         loadFolders(base44),
       ]);
 
     const setupComplete = await isSetupComplete(base44);
-    const gmailFolders = folders.filter(
-      (folder) => (folder.source || "outlook") === "gmail"
+    const mailboxFolders = folders.filter(
+      (folder) => (folder.source || "outlook") === focused
     );
 
     const folderList = [];
-    for (const folder of gmailFolders) {
+    for (const folder of mailboxFolders) {
       const count = await base44.entities.MailMessage.count({
         folder: folder.name,
-        source: "gmail",
+        source: focused,
       });
       if (count > 0) {
         folderList.push({ name: folder.name, tint: folder.tint || "#8A8A85", count });
@@ -83,10 +111,15 @@ export const getDashboard = createServerFn({ method: "GET" })
     folderList.splice(6);
 
     const missingAccounts =
-      gmailLinked && gmailFolders.length === 0 ? [SOURCE_LABELS.gmail] : [];
+      linked && mailboxFolders.length === 0 ? [SOURCE_LABELS[focused]] : [];
 
     return {
-      connected: gmailLinked,
+      connected: linked,
+      mailbox: {
+        source: focused,
+        label: SOURCE_LABELS[focused],
+        email: mailbox?.account?.email || "",
+      },
       accounts: sources.map((entry) => entry.source),
       missingAccounts,
       setupComplete,
@@ -177,24 +210,27 @@ export const rerunAutomation = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
     const base44 = context.getBase44();
-    const sources = await getSources(base44);
-    const gmail = sources.find((entry) => entry.source === "gmail");
-    if (!gmail) return { error: "Gmail isn’t linked yet." };
+    const { focused, sources } = await getFocus(base44);
+    const entry = sources.find((item) => item.source === focused);
+    if (!entry) return { error: `${SOURCE_LABELS[focused]} isn’t linked yet.` };
 
     const folders = (await loadFolders(base44)).filter(
-      (folder) => (folder.source || "outlook") === "gmail"
+      (folder) => (folder.source || "outlook") === focused
     );
     if (!folders.length) return { needsSetup: true };
 
     const page = await base44.entities.MailMessage.filter(
-      { source: "gmail" },
+      { source: focused },
       { sort: "-received_at", limit: 100 }
     );
     const messages = page.items ?? [];
     if (!messages.length) return { scanned: 0, classified: 0, filed: 0 };
 
-    const cache = await fetchGmailLabels(gmail.connection.accessToken).catch(() => []);
-    const result = await applyAutomation(base44, gmail, folders, messages, cache, true);
+    const cache =
+      focused === "gmail"
+        ? await fetchGmailLabels(entry.connection.accessToken).catch(() => [])
+        : await fetchMailFolders(entry.connection.accessToken).catch(() => []);
+    const result = await applyAutomation(base44, entry, folders, messages, cache, true);
     return { scanned: messages.length, ...result };
   });
 
@@ -272,7 +308,7 @@ export const getSetupState = createServerFn({ method: "GET" })
     ]);
 
     const accounts = [];
-    for (const entry of sources.filter((item) => item.source === "gmail")) {
+    for (const entry of sortGmailFirst(sources)) {
       const existing = await providerFolders(entry);
       const existingNames = new Set(existing.map((item) => item.name.toLowerCase()));
       accounts.push({
@@ -308,6 +344,7 @@ export const completeSetup = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const base44 = context.getBase44();
     const sources = await getSources(base44);
+    const { focused } = await getFocus(base44);
     const records = [];
 
     for (const selection of data.accounts) {
@@ -357,6 +394,7 @@ export const completeSetup = createServerFn({ method: "POST" })
     await base44.entities.TriageSetup.create({
       setup_complete: true,
       folder_count: records.length,
+      focused_source: focused,
     });
 
     return { folderCount: records.length };
@@ -366,25 +404,28 @@ export const getFolders = createServerFn({ method: "GET" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
     const base44 = context.getBase44();
-    const sources = await getSources(base44);
+    const { focused, sources } = await getFocus(base44);
+    const mailbox = sources.find((entry) => entry.source === focused);
     const [allFolders, rulePage] = await Promise.all([
       loadFolders(base44),
       base44.entities.FolderRule.list("-created_date", 100),
     ]);
-    const rules = Array.isArray(rulePage) ? rulePage : rulePage?.items ?? [];
-    const folders = allFolders.filter((folder) => (folder.source || "outlook") === "gmail");
+    const rawRules = Array.isArray(rulePage) ? rulePage : rulePage?.items ?? [];
+    const folders = allFolders.filter((folder) => (folder.source || "outlook") === focused);
+    const names = new Set(folders.map((folder) => folder.name));
+    const rules = rawRules.filter((rule) => names.has(rule.target_folder));
 
     const withCounts = await Promise.all(
       folders.map(async (folder) => {
         const count = await base44.entities.MailMessage.count({
           folder: folder.name,
-          source: "gmail",
+          source: focused,
         });
         return {
           id: folder.id,
           name: folder.name,
-          source: "gmail",
-          label: SOURCE_LABELS.gmail,
+          source: focused,
+          label: SOURCE_LABELS[focused],
           tint: folder.tint || "#8A8A85",
           count,
           rules: rules
@@ -395,14 +436,19 @@ export const getFolders = createServerFn({ method: "GET" })
     );
 
     return {
-      accounts: sortGmailFirst(sources)
-        .filter((entry) => entry.source === "gmail")
-        .map((entry) => ({
-          source: entry.source,
-          label: SOURCE_LABELS[entry.source],
-          email: entry.account?.email || "",
+      mailbox: {
+        source: focused,
+        label: SOURCE_LABELS[focused],
+        email: mailbox?.account?.email || "",
+      },
+      accounts: [
+        {
+          source: focused,
+          label: SOURCE_LABELS[focused],
+          email: mailbox?.account?.email || "",
           primary: true,
-        })),
+        },
+      ],
       folders: withCounts,
       rules,
     };
@@ -449,11 +495,12 @@ export const getInboxView = createServerFn({ method: "GET" })
   .validator(z.object({ query: z.string().max(120).optional() }))
   .handler(async ({ data, context }) => {
     const base44 = context.getBase44();
+    const { focused } = await getFocus(base44);
     await clearAnsweredReplies(base44);
     const needle = (data?.query || "").trim();
 
     const clauses = [
-      { source: "gmail" },
+      { source: focused },
       { $or: [{ needs_reply: true }, { importance: "high" }, { folder: "Inbox" }] },
     ];
     if (needle) {
@@ -482,8 +529,9 @@ export const getInboxView = createServerFn({ method: "GET" })
         important: items.filter((mail) => mail.bucket === "important").length,
         unsorted: items.filter((mail) => mail.bucket === "unsorted").length,
       },
+      mailbox: { source: focused, label: SOURCE_LABELS[focused] },
       folders: folders
-        .filter((folder) => (folder.source || "outlook") === "gmail")
+        .filter((folder) => (folder.source || "outlook") === focused)
         .map((folder) => ({ name: folder.name, tint: folder.tint || "#8A8A85" })),
     };
   });

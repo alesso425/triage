@@ -14,6 +14,12 @@ for (let minutes = 18 * 60; minutes <= 23 * 60 + 55; minutes += 5) {
   });
 }
 
+function labelFor(value) {
+  const [hour, minute] = String(value).split(":").map(Number);
+  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return value;
+  return `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`;
+}
+
 function friendlyDate(value) {
   if (!value) return "";
   const parsed = new Date(`${value}T12:00:00`);
@@ -56,7 +62,10 @@ export default function BedtimeCard() {
     save({ enabled, time: next });
   };
 
-  const selected = SLOTS.find((slot) => slot.value === time);
+  // A saved time that isn't on the five-minute grid still shows as the chosen one.
+  const options = SLOTS.some((slot) => slot.value === time)
+    ? SLOTS
+    : [{ value: time, label: labelFor(time) }, ...SLOTS];
 
   return (
     <div className="mt-4 rounded-2xl border border-border/70 bg-card px-6 py-5">
@@ -107,7 +116,7 @@ export default function BedtimeCard() {
             aria-label="Bedtime Triage time"
             className="h-10 rounded-xl border border-border/70 bg-card px-3 text-sm text-foreground outline-none focus:border-foreground/40 disabled:opacity-60"
           >
-            {SLOTS.map((slot) => (
+            {options.map((slot) => (
               <option key={slot.value} value={slot.value}>
                 {slot.label}
               </option>
@@ -117,7 +126,7 @@ export default function BedtimeCard() {
             {saving
               ? "Saving"
               : enabled
-                ? `Nightly at ${selected?.label || "9:00 PM"}`
+                ? `Nightly at ${labelFor(time)}`
                 : "Off"}
           </span>
         </div>

@@ -6,7 +6,7 @@ import { completeSetup, getSetupState } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_authed/setup")({
   component: SetupPage,
-  head: () => ({ meta: [{ title: "Set up filing — Triage" }] }),
+  head: () => ({ meta: [{ title: "Setup Triage" }] }),
 });
 
 function SetupPage() {
@@ -64,7 +64,7 @@ function SetupPage() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Before we start</p>
+      <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Setup Triage</p>
       <h1 className="mt-3 font-display text-[40px] leading-[1.03] tracking-tight md:text-[52px]">
         Where should your mail live?
       </h1>

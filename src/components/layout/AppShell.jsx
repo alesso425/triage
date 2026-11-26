@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
-import { LayoutDashboard, Inbox, Folder, SlidersHorizontal } from "lucide-react";
+import { LayoutDashboard, Inbox, Folder, SlidersHorizontal, Settings2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import AccountBadge from "@/components/layout/AccountBadge";
 import { getConnectionState } from "@/lib/server-fns";
@@ -56,6 +56,13 @@ export default function AppShell() {
         </nav>
         <div className="mt-auto pt-8">
           <AccountBadge accounts={accounts} />
+          <Link
+            to="/setup"
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl border border-border/70 bg-card px-4 py-2.5 text-[12px] text-muted-foreground transition-colors duration-200 hover:border-foreground/30 hover:text-foreground"
+          >
+            <Settings2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+            Setup Triage
+          </Link>
         </div>
       </aside>
 

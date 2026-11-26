@@ -7,18 +7,12 @@
     },
     "source": {
       "type": "string",
-      "enum": [
-        "outlook",
-        "gmail"
-      ],
-      "enumColors": [
-        "blue",
-        "red"
-      ],
-      "default": "outlook"
+      "default": "outlook",
+      "description": "Mailbox key: gmail, outlook, or imap:<MailAccount id>."
     },
     "external_id": {
-      "type": "string"
+      "type": "string",
+      "description": "Provider path or id used when moving and renaming mail."
     },
     "tint": {
       "type": "string",

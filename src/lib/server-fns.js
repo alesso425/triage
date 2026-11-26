@@ -1,28 +1,29 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
-import { fetchGmailLabels, getGmailConnection, renameGmailLabel } from "@/lib/gmail.server";
+import { getGmailConnection, renameGmailLabel } from "@/lib/gmail.server";
+import { renameImapFolder } from "@/lib/imap.server";
+import { getOutlookConnection, renameOutlookFolder } from "@/lib/outlook.server";
 import {
-  fetchMailFolders,
-  getOutlookConnection,
-  renameOutlookFolder,
-} from "@/lib/outlook.server";
-import {
-  SOURCE_LABELS,
   SUGGESTED_FOLDERS,
   applyAutomation,
   clearAnsweredReplies,
+  connectImapAccount,
+  disconnectImapAccount,
   ensureProviderFolder,
   fileInProvider,
   getFocus,
+  getSourceEntry,
   getSources,
   isSetupComplete,
   loadFolders,
+  providerCache,
   providerFolders,
   runSync,
   saveFocus,
   sortGmailFirst,
   tintFor,
+  withImapEntry,
 } from "@/lib/mail-core.server";
 
 export const getMailboxes = createServerFn({ method: "GET" })
@@ -33,7 +34,7 @@ export const getMailboxes = createServerFn({ method: "GET" })
       focused,
       accounts: sources.map((entry) => ({
         source: entry.source,
-        label: SOURCE_LABELS[entry.source],
+        label: entry.label,
         name: entry.account?.name || "",
         email: entry.account?.email || "",
         focused: entry.source === focused,
@@ -43,7 +44,7 @@ export const getMailboxes = createServerFn({ method: "GET" })
 
 export const setFocusedMailbox = createServerFn({ method: "POST" })
   .middleware([requireUser])
-  .validator(z.object({ source: z.enum(["outlook", "gmail"]) }))
+  .validator(z.object({ source: z.string().min(1).max(60) }))
   .handler(async ({ data, context }) => {
     const base44 = context.getBase44();
     const sources = await getSources(base44);
@@ -56,7 +57,7 @@ export const setFocusedMailbox = createServerFn({ method: "POST" })
 
 export const checkMailbox = createServerFn({ method: "POST" })
   .middleware([requireUser])
-  .validator(z.object({ source: z.enum(["outlook", "gmail"]) }))
+  .validator(z.object({ source: z.string().min(1).max(60) }))
   .handler(async ({ data, context }) => {
     const sources = await getSources(context.getBase44());
     const entry = sources.find((item) => item.source === data.source);
@@ -111,13 +112,13 @@ export const getDashboard = createServerFn({ method: "GET" })
     folderList.splice(6);
 
     const missingAccounts =
-      linked && mailboxFolders.length === 0 ? [SOURCE_LABELS[focused]] : [];
+      linked && mailboxFolders.length === 0 ? [mailbox?.label || "This mailbox"] : [];
 
     return {
       connected: linked,
       mailbox: {
         source: focused,
-        label: SOURCE_LABELS[focused],
+        label: mailbox?.label || "Mailbox",
         email: mailbox?.account?.email || "",
       },
       accounts: sources.map((entry) => entry.source),
@@ -139,7 +140,7 @@ export const listMessages = createServerFn({ method: "GET" })
   .validator(
     z.object({
       filter: z.enum(["all", "reply", "important", "filed"]).optional(),
-      source: z.enum(["outlook", "gmail"]).optional(),
+      source: z.string().min(1).max(60).optional(),
       query: z.string().max(120).optional(),
     })
   )
@@ -178,18 +179,10 @@ export const fileMessage = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const base44 = context.getBase44();
     const record = await base44.entities.MailMessage.get(data.id);
-    const source = record.source || "outlook";
-    const entry = {
-      source,
-      connection:
-        source === "gmail"
-          ? await getGmailConnection(base44)
-          : await getOutlookConnection(base44),
-      account: null,
-    };
+    const entry = await getSourceEntry(base44, record.source || "outlook");
 
-    if (entry.connection && record.external_id) {
-      const cache = await providerFolders(entry);
+    if (entry && record.external_id) {
+      const cache = await providerCache(entry);
       const renamed = await fileInProvider(entry, record, data.folder, cache);
       if (renamed?.external_id) {
         await base44.entities.MailMessage.update(data.id, { external_id: renamed.external_id });
@@ -212,7 +205,7 @@ export const rerunAutomation = createServerFn({ method: "POST" })
     const base44 = context.getBase44();
     const { focused, sources } = await getFocus(base44);
     const entry = sources.find((item) => item.source === focused);
-    if (!entry) return { error: `${SOURCE_LABELS[focused]} isn’t linked yet.` };
+    if (!entry) return { error: "That mailbox isn’t linked yet." };
 
     const folders = (await loadFolders(base44)).filter(
       (folder) => (folder.source || "outlook") === focused
@@ -226,11 +219,10 @@ export const rerunAutomation = createServerFn({ method: "POST" })
     const messages = page.items ?? [];
     if (!messages.length) return { scanned: 0, classified: 0, filed: 0 };
 
-    const cache =
-      focused === "gmail"
-        ? await fetchGmailLabels(entry.connection.accessToken).catch(() => [])
-        : await fetchMailFolders(entry.connection.accessToken).catch(() => []);
-    const result = await applyAutomation(base44, entry, folders, messages, cache, true);
+    const result = await withImapEntry(entry, async (session) => {
+      const cache = await providerCache(session).catch(() => []);
+      return applyAutomation(base44, session, folders, messages, cache, true);
+    });
     return { scanned: messages.length, ...result };
   });
 
@@ -244,6 +236,29 @@ export const renameFolder = createServerFn({ method: "POST" })
     if (!nextName || nextName === record.name) return record;
 
     const source = record.source || "outlook";
+
+    if (source.startsWith("imap:")) {
+      const entry = await getSourceEntry(base44, source);
+      if (!entry) throw new Error("That mailbox isn’t connected.");
+      const nextPath = await renameImapFolder(
+        entry.config,
+        record.external_id || record.name,
+        nextName
+      );
+      await base44.entities.MailMessage.updateMany(
+        { source, folder: record.name },
+        { $set: { folder: nextName } }
+      );
+      await base44.entities.FolderRule.updateMany(
+        { target_folder: record.name },
+        { $set: { target_folder: nextName } }
+      );
+      return base44.entities.MailFolder.update(data.id, {
+        name: nextName,
+        external_id: nextPath,
+      });
+    }
+
     const connection =
       source === "gmail"
         ? await getGmailConnection(base44)
@@ -313,7 +328,7 @@ export const getSetupState = createServerFn({ method: "GET" })
       const existingNames = new Set(existing.map((item) => item.name.toLowerCase()));
       accounts.push({
         source: entry.source,
-        label: SOURCE_LABELS[entry.source],
+        label: entry.label,
         email: entry.account?.email || "",
         existing,
         chosen: folders
@@ -333,7 +348,7 @@ export const completeSetup = createServerFn({ method: "POST" })
       accounts: z
         .array(
           z.object({
-            source: z.enum(["outlook", "gmail"]),
+            source: z.string().min(1).max(60),
             existing: z.array(z.string()).max(80),
             newFolders: z.array(z.string().min(1).max(40)).max(30),
           })
@@ -425,7 +440,7 @@ export const getFolders = createServerFn({ method: "GET" })
           id: folder.id,
           name: folder.name,
           source: focused,
-          label: SOURCE_LABELS[focused],
+          label: mailbox?.label || "Mailbox",
           tint: folder.tint || "#8A8A85",
           count,
           rules: rules
@@ -438,13 +453,13 @@ export const getFolders = createServerFn({ method: "GET" })
     return {
       mailbox: {
         source: focused,
-        label: SOURCE_LABELS[focused],
+        label: mailbox?.label || "Mailbox",
         email: mailbox?.account?.email || "",
       },
       accounts: [
         {
           source: focused,
-          label: SOURCE_LABELS[focused],
+          label: mailbox?.label || "Mailbox",
           email: mailbox?.account?.email || "",
           primary: true,
         },
@@ -495,8 +510,9 @@ export const getInboxView = createServerFn({ method: "GET" })
   .validator(z.object({ query: z.string().max(120).optional() }))
   .handler(async ({ data, context }) => {
     const base44 = context.getBase44();
-    const { focused } = await getFocus(base44);
-    await clearAnsweredReplies(base44);
+    const { focused, sources } = await getFocus(base44);
+    const mailbox = sources.find((entry) => entry.source === focused);
+    await clearAnsweredReplies(base44, focused);
     const needle = (data?.query || "").trim();
 
     const clauses = [
@@ -529,9 +545,33 @@ export const getInboxView = createServerFn({ method: "GET" })
         important: items.filter((mail) => mail.bucket === "important").length,
         unsorted: items.filter((mail) => mail.bucket === "unsorted").length,
       },
-      mailbox: { source: focused, label: SOURCE_LABELS[focused] },
+      mailbox: { source: focused, label: mailbox?.label || "Mailbox" },
       folders: folders
         .filter((folder) => (folder.source || "outlook") === focused)
         .map((folder) => ({ name: folder.name, tint: folder.tint || "#8A8A85" })),
     };
+  });
+
+export const connectImapMailbox = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      label: z.string().min(1).max(40),
+      email: z.string().min(3).max(120),
+      host: z.string().min(3).max(120),
+      port: z.number().int().min(1).max(65535),
+      username: z.string().min(1).max(120),
+      password: z.string().min(1).max(200),
+    })
+  )
+  .handler(async ({ data, context }) => connectImapAccount(context.getBase44(), data));
+
+export const disconnectMailbox = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ source: z.string().min(1).max(60) }))
+  .handler(async ({ data, context }) => {
+    if (!data.source.startsWith("imap:")) {
+      throw new Error("Only added IMAP mailboxes can be disconnected here.");
+    }
+    return disconnectImapAccount(context.getBase44(), data.source);
   });

@@ -1,0 +1,42 @@
+{
+  "name": "MailAccount",
+  "type": "object",
+  "properties": {
+    "label": {
+      "type": "string",
+      "default": "IMAP",
+      "description": "Provider name shown in the mailbox switcher."
+    },
+    "email": {
+      "type": "string"
+    },
+    "host": {
+      "type": "string"
+    },
+    "port": {
+      "type": "number",
+      "default": 993
+    },
+    "username": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "email",
+    "host"
+  ],
+  "rls": {
+    "read": {
+      "created_by_id": "{{user.id}}"
+    },
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  }
+}

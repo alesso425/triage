@@ -7,18 +7,15 @@
     },
     "source": {
       "type": "string",
-      "enum": [
-        "outlook",
-        "gmail"
-      ],
-      "enumColors": [
-        "blue",
-        "red"
-      ],
-      "default": "outlook"
+      "default": "outlook",
+      "description": "Mailbox key: gmail, outlook, or imap:<MailAccount id>."
     },
     "account_email": {
       "type": "string"
+    },
+    "message_id": {
+      "type": "string",
+      "description": "RFC Message-ID, used to detect a reply in the Sent folder."
     },
     "subject": {
       "type": "string"

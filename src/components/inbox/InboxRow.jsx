@@ -115,7 +115,7 @@ export default function InboxRow({ mail, folders, open, busy, onToggle, onMove, 
                 rel="noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-full border border-border/80 px-3 py-1.5 text-[11px] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
               >
-                Open in Gmail
+                Open in mail
                 <ExternalLink className="h-3 w-3" strokeWidth={2} />
               </a>
             ) : null}

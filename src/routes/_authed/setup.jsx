@@ -15,28 +15,32 @@ function SetupPage() {
   const [draft, setDraft] = useState({});
   const [saving, setSaving] = useState(false);
 
+  const apply = (data) => {
+    setState(data);
+    const initial = {};
+    for (const account of data.accounts) {
+      const chosen = new Set(account.chosen.map((name) => name.toLowerCase()));
+      initial[account.source] = {
+        existing: account.existing
+          .filter((folder) => chosen.has(folder.name.toLowerCase()))
+          .map((folder) => folder.id),
+        newFolders: data.complete
+          ? account.chosen.filter(
+              (name) =>
+                !account.existing.some(
+                  (folder) => folder.name.toLowerCase() === name.toLowerCase()
+                )
+            )
+          : account.suggestions.slice(0, 4),
+      };
+    }
+    setDraft(initial);
+  };
+
+  const reload = async () => apply(await getSetupState());
+
   useEffect(() => {
-    getSetupState().then((data) => {
-      setState(data);
-      const initial = {};
-      for (const account of data.accounts) {
-        const chosen = new Set(account.chosen.map((name) => name.toLowerCase()));
-        initial[account.source] = {
-          existing: account.existing
-            .filter((folder) => chosen.has(folder.name.toLowerCase()))
-            .map((folder) => folder.id),
-          newFolders: data.complete
-            ? account.chosen.filter(
-                (name) =>
-                  !account.existing.some(
-                    (folder) => folder.name.toLowerCase() === name.toLowerCase()
-                  )
-              )
-            : account.suggestions.slice(0, 4),
-        };
-      }
-      setDraft(initial);
-    });
+    getSetupState().then(apply);
   }, []);
 
   const total = Object.values(draft).reduce(
@@ -74,7 +78,7 @@ function SetupPage() {
         new ones it should create, or both. Sender rules come after this, from the Rules tab.
       </p>
 
-      <MailboxOptions accounts={state?.accounts || []} />
+      <MailboxOptions accounts={state?.accounts || []} onChanged={reload} />
 
       {state?.accounts.map((account) => (
         <div key={account.source} id={`mailbox-${account.source}`} className="scroll-mt-8">

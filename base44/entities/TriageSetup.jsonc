@@ -15,6 +15,15 @@
       "default": "gmail",
       "description": "The mailbox (provider) whose mail the app is currently showing."
     },
+    "morning_time": {
+      "type": "string",
+      "default": "07:00",
+      "description": "Local time of the morning triage, 24-hour HH:MM between 05:00 and 11:55."
+    },
+    "morning_last_run": {
+      "type": "string",
+      "description": "Local date (YYYY-MM-DD) the morning triage last ran."
+    },
     "bedtime_enabled": {
       "type": "boolean",
       "default": false,

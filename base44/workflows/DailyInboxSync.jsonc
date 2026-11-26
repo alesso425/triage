@@ -24,7 +24,7 @@
       }
     ]
   },
-  "description": "Every morning at 7:00, re-reads the folders and rules of each linked mailbox, syncs the inbox connection, and sends the \u201cYour Daily Triage\u201d alert.",
+  "description": "Checks in every five minutes through the morning and, at the saved time, re-reads the folders and rules of each linked mailbox, syncs the inbox connection, and sends the \u201cYour Daily Triage\u201d alert.",
   "name": "Daily Inbox Sync",
   "trigger": {
     "condition": null,
@@ -32,7 +32,7 @@
       "trigger_type": "scheduled",
       "events": [],
       "schedule_mode": "recurring",
-      "cron_expression": "0 7 * * *",
+      "cron_expression": "*/5 5-11 * * *",
       "one_time_date": null,
       "timezone": "America/New_York",
       "interval_value": null,

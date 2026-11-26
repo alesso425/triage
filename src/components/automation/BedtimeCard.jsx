@@ -2,23 +2,10 @@ import { useEffect, useState } from "react";
 import { Bell, Moon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getBedtime, saveBedtime } from "@/lib/server-fns";
+import { labelFor, optionsFor, timeSlots } from "@/lib/time-slots";
 
 // Every five minutes from 6:00 PM to 11:55 PM, matching the evening workflow's check.
-const SLOTS = [];
-for (let minutes = 18 * 60; minutes <= 23 * 60 + 55; minutes += 5) {
-  const hour = Math.floor(minutes / 60);
-  const minute = minutes % 60;
-  SLOTS.push({
-    value: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
-    label: `${hour % 12 || 12}:${String(minute).padStart(2, "0")} PM`,
-  });
-}
-
-function labelFor(value) {
-  const [hour, minute] = String(value).split(":").map(Number);
-  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return value;
-  return `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${hour < 12 ? "AM" : "PM"}`;
-}
+const SLOTS = timeSlots(18, 23);
 
 function friendlyDate(value) {
   if (!value) return "";
@@ -62,10 +49,7 @@ export default function BedtimeCard() {
     save({ enabled, time: next });
   };
 
-  // A saved time that isn't on the five-minute grid still shows as the chosen one.
-  const options = SLOTS.some((slot) => slot.value === time)
-    ? SLOTS
-    : [{ value: time, label: labelFor(time) }, ...SLOTS];
+  const options = optionsFor(SLOTS, time);
 
   return (
     <div className="mt-4 rounded-2xl border border-border/70 bg-card px-6 py-5">

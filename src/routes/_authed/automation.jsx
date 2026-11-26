@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Bell, RefreshCw, Sunrise } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import BedtimeCard from "@/components/automation/BedtimeCard";
+import MorningCard from "@/components/automation/MorningCard";
 import { getFolders, rerunAutomation } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_authed/automation")({
@@ -62,22 +63,8 @@ function AutomationPage() {
         files whatever is new. It runs itself every morning, and you can run it whenever you like.
       </p>
 
-      <div className="mt-8 flex items-start gap-4 rounded-2xl border border-border/70 bg-card px-6 py-5">
-        <Sunrise className="mt-0.5 h-4 w-4 shrink-0 text-[#B4512F]" strokeWidth={1.75} />
-        <div>
-          <p className="text-sm font-medium">Every morning at 7:00</p>
-          <p className="mt-1 max-w-md text-[13px] leading-relaxed text-muted-foreground">
-            Triage checks which folders exist in {mailbox.label}, syncs the inbox, and sorts
-            everything that arrived overnight.
-          </p>
-          <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
-            <Bell className="mt-0.5 h-3 w-3 shrink-0" strokeWidth={2} />
-            <span>
-              “Your Daily Triage” arrives on your phone when it finishes — once the app is installed
-              there with notifications allowed.
-            </span>
-          </p>
-        </div>
+      <div className="mt-8">
+        <MorningCard mailboxLabel={mailbox.label} />
       </div>
 
       <BedtimeCard />

@@ -641,3 +641,40 @@ export const saveBedtime = createServerFn({ method: "POST" })
 
     return { enabled: data.enabled, time: data.time };
   });
+
+// The morning run, kept to the hours the morning dropdown offers. There is no
+// switch for it: its notification is turned off in the phone's app settings.
+const MORNING_START = 5 * 60;
+const MORNING_END = 11 * 60 + 55;
+
+export const getMorning = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    const setup = await loadSetup(context.getBase44());
+    return { time: setup?.morning_time || "07:00", lastRun: setup?.morning_last_run || "" };
+  });
+
+export const saveMorning = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ time: z.string().min(4).max(5) }))
+  .handler(async ({ data, context }) => {
+    const minutes = minutesOf(data.time);
+    if (!Number.isFinite(minutes) || minutes < MORNING_START || minutes > MORNING_END) {
+      throw new Error("Choose a time between 5:00 AM and 11:55 AM.");
+    }
+
+    const base44 = context.getBase44();
+    const setup = await loadSetup(base44);
+    if (setup) {
+      await base44.entities.TriageSetup.update(setup.id, { morning_time: data.time });
+    } else {
+      await base44.entities.TriageSetup.create({
+        setup_complete: false,
+        folder_count: 0,
+        focused_source: "gmail",
+        morning_time: data.time,
+      });
+    }
+
+    return { time: data.time };
+  });

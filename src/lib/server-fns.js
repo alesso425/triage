@@ -242,6 +242,9 @@ export const deleteMessage = createServerFn({ method: "POST" })
     return { deleted: true };
   });
 
+// Trash is a short memory: the last handful of deleted messages, newest first.
+const TRASH_LIMIT = 15;
+
 export const getTrash = createServerFn({ method: "GET" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
@@ -250,7 +253,7 @@ export const getTrash = createServerFn({ method: "GET" })
     const mailbox = sources.find((entry) => entry.source === focused);
     const page = await base44.entities.MailTrash.filter(
       { source: focused },
-      { sort: "-trashed_at", limit: 100 }
+      { sort: "-trashed_at", limit: TRASH_LIMIT }
     );
     return {
       mailbox: { source: focused, label: mailbox?.label || "Mailbox" },

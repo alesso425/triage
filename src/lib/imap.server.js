@@ -359,10 +359,11 @@ export async function moveImapMessage(config, uid, targetPath) {
   return withImap(config, (client) => moveImapMessageOn(client, uid, targetPath));
 }
 
+// Deleted mail goes into the mailbox's own Trash folder rather than being
+// expunged, so one folder holds everything and a message can be put back.
 export async function trashImapMessageOn(client, uid) {
-  await client.command('SELECT "INBOX"');
-  await client.command(`UID STORE ${uid} +FLAGS (\\Deleted)`);
-  await client.command("EXPUNGE");
+  const trash = await ensureImapFolderOn(client, "Trash");
+  await moveImapMessageOn(client, uid, trash);
 }
 
 export async function trashImapMessage(config, uid) {

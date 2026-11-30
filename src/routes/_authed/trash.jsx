@@ -49,8 +49,8 @@ function TrashPage() {
         Trash
       </h1>
       <p className="mt-3 text-sm text-muted-foreground">
-        Messages you deleted. Put one back and it returns to your inbox, in Triage and in your
-        mailbox.
+        The last 15 messages you deleted, newest first. Put one back and it returns to your inbox,
+        in Triage and in your mailbox.
       </p>
 
       {error ? (

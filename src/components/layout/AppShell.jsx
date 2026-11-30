@@ -6,6 +6,7 @@ import {
   Folder,
   SlidersHorizontal,
   Settings2,
+  Trash2,
   Zap,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -18,6 +19,7 @@ const NAV = [
   { to: "/folders", label: "Folders", icon: Folder },
   { to: "/rules", label: "Rules", icon: SlidersHorizontal },
   { to: "/automation", label: "Automation", icon: Zap },
+  { to: "/trash", label: "Trash", icon: Trash2 },
 ];
 
 function NavItem({ item, active }) {

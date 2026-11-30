@@ -22,6 +22,7 @@ import {
   toGmailMessageRecord,
   trashGmailMessage,
   unfileGmailMessage,
+  untrashGmailMessage,
 } from "@/lib/gmail.server";
 import {
   ensureImapFolder,
@@ -350,6 +351,47 @@ export async function trashInProvider(entry, record) {
     return;
   }
   await moveMessage(token, record.external_id, "deleteditems");
+}
+
+// What Trash keeps so a deleted message can be put back: the record the app
+// dropped, plus where to find it in the mailbox's own Trash.
+export function trashSnapshot(record) {
+  return {
+    source: record.source || "outlook",
+    account_email: record.account_email || "",
+    external_id: record.external_id || "",
+    message_id: record.message_id || "",
+    subject: record.subject || "(no subject)",
+    from_name: record.from_name || "",
+    from_email: record.from_email || "",
+    preview: record.preview || "",
+    summary: record.summary || "",
+    reason: record.reason || "",
+    received_at: record.received_at || "",
+    web_link: record.web_link || "",
+    importance: record.importance || "normal",
+    needs_reply: Boolean(record.needs_reply),
+    folder: record.folder || "Inbox",
+    trashed_at: new Date().toISOString(),
+  };
+}
+
+// Pulls a message back out of the mailbox's own Trash and into its inbox.
+// A move can hand back a new id, which the caller stores on the record.
+export async function restoreFromProvider(entry, record) {
+  if (entry.provider === "imap") {
+    await restoreImapMessage(entry.config, "Trash", record.message_id);
+    return null;
+  }
+
+  const token = entry.connection.accessToken;
+  if (entry.provider === "gmail") {
+    await untrashGmailMessage(token, gmailId(record));
+    return null;
+  }
+
+  const moved = await moveMessage(token, record.external_id, "inbox");
+  return moved?.id || null;
 }
 
 async function syncSource(base44, entry, sourceFolders) {

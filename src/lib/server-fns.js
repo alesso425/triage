@@ -27,12 +27,14 @@ import {
   providerCache,
   providerFolders,
   refreshSourceFolders,
+  restoreFromProvider,
   runSync,
   saveFocus,
   sortGmailFirst,
   syncMailbox,
   tintFor,
   trashInProvider,
+  trashSnapshot,
   withImapEntry,
 } from "@/lib/mail-core.server";
 import { fetchMessageDetail } from "@/lib/message-detail.server";
@@ -233,8 +235,64 @@ export const deleteMessage = createServerFn({ method: "POST" })
     const record = await base44.entities.MailMessage.get(data.id);
     const entry = await getSourceEntry(base44, record.source || "outlook");
     if (entry && record.external_id) await trashInProvider(entry, record);
+
+    // Trash keeps a copy of the record so the message can be put back later.
+    await base44.entities.MailTrash.create(trashSnapshot(record));
     await base44.entities.MailMessage.delete(data.id);
     return { deleted: true };
+  });
+
+export const getTrash = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    const base44 = context.getBase44();
+    const { focused, sources } = await getFocus(base44);
+    const mailbox = sources.find((entry) => entry.source === focused);
+    const page = await base44.entities.MailTrash.filter(
+      { source: focused },
+      { sort: "-trashed_at", limit: 100 }
+    );
+    return {
+      mailbox: { source: focused, label: mailbox?.label || "Mailbox" },
+      items: page.items ?? [],
+    };
+  });
+
+// Puts a deleted message back: the mailbox restores its own copy, and the app
+// recreates the record it dropped, so the message lands in the inbox again.
+export const restoreTrashedMessage = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string() }))
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const record = await base44.entities.MailTrash.get(data.id);
+    const entry = await getSourceEntry(base44, record.source || "outlook");
+    if (!entry) throw new Error("That mailbox isn’t connected any more.");
+
+    const movedId = await restoreFromProvider(entry, record);
+
+    await base44.entities.MailMessage.create({
+      external_id: movedId || record.external_id,
+      source: record.source,
+      account_email: record.account_email,
+      message_id: record.message_id,
+      subject: record.subject,
+      from_name: record.from_name,
+      from_email: record.from_email,
+      preview: record.preview,
+      summary: record.summary,
+      reason: record.reason,
+      received_at: record.received_at || undefined,
+      web_link: record.web_link,
+      is_read: true,
+      importance: record.importance || "normal",
+      needs_reply: Boolean(record.needs_reply),
+      folder: "Inbox",
+      classified: true,
+    });
+
+    await base44.entities.MailTrash.delete(data.id);
+    return { restored: true };
   });
 
 export const getMessageDetail = createServerFn({ method: "GET" })

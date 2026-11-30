@@ -1,0 +1,117 @@
+{
+  "name": "MailTrash",
+  "type": "object",
+  "properties": {
+    "source": {
+      "type": "string",
+      "description": "Mailbox key the message came from: gmail, outlook, or imap:<MailAccount id>."
+    },
+    "account_email": {
+      "type": "string"
+    },
+    "external_id": {
+      "type": "string",
+      "description": "The message's id at the provider, used to pull it back out of Trash."
+    },
+    "message_id": {
+      "type": "string",
+      "description": "RFC Message-ID, used when recovering an IMAP message."
+    },
+    "subject": {
+      "type": "string"
+    },
+    "from_name": {
+      "type": "string"
+    },
+    "from_email": {
+      "type": "string"
+    },
+    "preview": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "received_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "web_link": {
+      "type": "string"
+    },
+    "importance": {
+      "type": "string",
+      "enum": [
+        "high",
+        "normal",
+        "low"
+      ],
+      "enumColors": [
+        "red",
+        "yellow",
+        "green"
+      ],
+      "default": "normal"
+    },
+    "needs_reply": {
+      "type": "boolean",
+      "default": false
+    },
+    "folder": {
+      "type": "string",
+      "description": "The folder the message was in when it was deleted."
+    },
+    "trashed_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "source",
+    "subject"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}

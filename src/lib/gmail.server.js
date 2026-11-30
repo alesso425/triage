@@ -122,6 +122,10 @@ export async function trashGmailMessage(accessToken, messageId) {
   return gmailRequest(accessToken, `/messages/${messageId}/trash`, { method: "POST" });
 }
 
+export async function untrashGmailMessage(accessToken, messageId) {
+  return gmailRequest(accessToken, `/messages/${messageId}/untrash`, { method: "POST" });
+}
+
 export async function unfileGmailMessage(accessToken, messageId, labelId) {
   return gmailRequest(accessToken, `/messages/${messageId}/modify`, {
     method: "POST",

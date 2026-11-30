@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
 import InboxRow from "@/components/inbox/InboxRow";
+import InboxPagination, { PAGE_SIZES } from "@/components/inbox/InboxPagination";
 import MessageDialog from "@/components/inbox/MessageDialog";
 import ReplyDialog from "@/components/inbox/ReplyDialog";
 import RulePromptDialog from "@/components/inbox/RulePromptDialog";
@@ -23,13 +24,21 @@ const SEGMENTS = [
 ];
 
 const SECTIONS = [
-  { id: "pinned", title: "Opened from Today", note: "The message you picked on Today." },
   { id: "reply", title: "Needs reply", note: "Waiting on an answer from you." },
   { id: "important", title: "Important", note: "Worth reading, with where Triage put it." },
   { id: "unsorted", title: "Couldn’t be sorted", note: "No folder fit, so Triage left them in the inbox." },
 ];
 
-const EMPTY_VIEW = { items: [], counts: {}, folders: [], filed: 0 };
+const EMPTY_VIEW = {
+  items: [],
+  pinned: null,
+  counts: {},
+  folders: [],
+  filed: 0,
+  page: 1,
+  pageCount: 1,
+  total: 0,
+};
 
 function SegmentBar({ items, segment, counts, onSelect }) {
   return (
@@ -66,6 +75,8 @@ function SegmentBar({ items, segment, counts, onSelect }) {
 function InboxPage() {
   const { mail: focusId } = Route.useSearch();
   const [segment, setSegment] = useState("all");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
   const [view, setView] = useState(EMPTY_VIEW);
   const [loading, setLoading] = useState(true);
   const [openId, setOpenId] = useState(null);
@@ -78,9 +89,14 @@ function InboxPage() {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    getInboxView({ data: focusId ? { focusId } : {} })
+    getInboxView({
+      data: { focusId: focusId || undefined, page, pageSize, segment },
+    })
       .then((result) => {
-        if (active) setView(result);
+        if (!active) return;
+        setView(result);
+        // The server clamps a page that no longer exists, so follow it.
+        if (result.page !== page) setPage(result.page);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -88,7 +104,7 @@ function InboxPage() {
     return () => {
       active = false;
     };
-  }, [focusId]);
+  }, [focusId, page, pageSize, segment]);
 
   // Arriving from Today: open that message where it sits in this list, once.
   const revealed = useRef("");
@@ -101,8 +117,23 @@ function InboxPage() {
     if (node) node.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [focusId, view.items]);
 
-  const refresh = () =>
-    getInboxView({ data: focusId ? { focusId } : {} }).then(setView);
+  const refresh = async () => {
+    const result = await getInboxView({
+      data: { focusId: focusId || undefined, page, pageSize, segment },
+    });
+    setView(result);
+    if (result.page !== page) setPage(result.page);
+  };
+
+  const chooseSegment = (next) => {
+    setSegment(next);
+    setPage(1);
+  };
+
+  const choosePageSize = (next) => {
+    setPageSize(next);
+    setPage(1);
+  };
 
   const move = async (mail, folder) => {
     setBusyId(mail.id);
@@ -143,7 +174,6 @@ function InboxPage() {
 
   const items = view.items ?? [];
   const counts = view.counts ?? {};
-  const visible = segment === "all" ? items : items.filter((mail) => mail.bucket === segment);
   const sections = SECTIONS.filter((section) => segment === "all" || section.id === segment);
 
   return (
@@ -165,13 +195,13 @@ function InboxPage() {
           items={SEGMENTS.filter((item) => !item.separated)}
           segment={segment}
           counts={counts}
-          onSelect={setSegment}
+          onSelect={chooseSegment}
         />
         <SegmentBar
           items={SEGMENTS.filter((item) => item.separated)}
           segment={segment}
           counts={counts}
-          onSelect={setSegment}
+          onSelect={chooseSegment}
         />
       </div>
 
@@ -179,15 +209,38 @@ function InboxPage() {
         <p className="mt-16 text-center text-sm text-muted-foreground">Reading your inbox…</p>
       ) : null}
 
-      {!loading && visible.length === 0 ? (
+      {!loading && view.total === 0 && !view.pinned ? (
         <div className="mt-10 rounded-2xl border border-dashed border-border py-14 text-center">
           <p className="font-display text-2xl">Your inbox is clear.</p>
           <p className="mt-1 text-sm text-muted-foreground">No replies owed, nothing unsorted.</p>
         </div>
       ) : null}
 
+      {view.pinned ? (
+        <section className="mt-10">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="text-sm font-medium tracking-tight">Opened from Today</h2>
+            <span className="font-mono text-[11px] text-muted-foreground">1</span>
+          </div>
+          <p className="mt-1 text-xs text-muted-foreground">The message you picked on Today.</p>
+          <ul className="mt-3 border-t border-border/60">
+            <InboxRow
+              mail={view.pinned}
+              folders={view.folders ?? []}
+              open={openId === view.pinned.id}
+              busy={busyId === view.pinned.id}
+              onToggle={() => setOpenId(openId === view.pinned.id ? null : view.pinned.id)}
+              onMove={(folder) => move(view.pinned, folder)}
+              onHandled={() => handled(view.pinned)}
+              onOpenDetail={() => setDetailMail(view.pinned)}
+              onReply={() => setReplyMail(view.pinned)}
+            />
+          </ul>
+        </section>
+      ) : null}
+
       {sections.map((section) => {
-        const rows = visible.filter((mail) => mail.bucket === section.id);
+        const rows = items.filter((mail) => mail.bucket === section.id);
         if (rows.length === 0) return null;
         return (
           <section key={section.id} className="mt-10">
@@ -216,13 +269,20 @@ function InboxPage() {
         );
       })}
 
+      {view.total > 0 ? (
+        <InboxPagination
+          page={view.page ?? 1}
+          pageCount={view.pageCount ?? 1}
+          pageSize={pageSize}
+          total={view.total}
+          onPage={setPage}
+          onPageSize={choosePageSize}
+        />
+      ) : null}
+
       <MessageDialog mail={detailMail} onClose={() => setDetailMail(null)} />
 
-      <ReplyDialog
-        mail={replyMail}
-        onClose={() => setReplyMail(null)}
-        onSent={refresh}
-      />
+      <ReplyDialog mail={replyMail} onClose={() => setReplyMail(null)} onSent={refresh} />
 
       <RulePromptDialog
         prompt={rulePrompt}

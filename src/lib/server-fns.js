@@ -405,6 +405,15 @@ export const getFolderInbox = createServerFn({ method: "GET" })
     };
   });
 
+// Where a session should open: a new account has no setup record yet, so it
+// starts on Setup Triage; a returning account starts on Today.
+export const getStartTarget = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    const setup = await loadSetup(context.getBase44());
+    return { complete: Boolean(setup?.setup_complete) };
+  });
+
 export const getSetupState = createServerFn({ method: "GET" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
@@ -584,11 +593,20 @@ export const deleteRule = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.string() }))
   .handler(async ({ data, context }) => context.getBase44().entities.FolderRule.delete(data.id));
 
-function inboxBucket(mail) {
+export const PAGE_SIZES = [20, 50, 100];
+
+// Every message in the inbox falls into exactly one of these, so the three
+// counts always add up to the whole inbox.
+const BUCKETS = {
+  reply: { needs_reply: true },
+  important: { needs_reply: { $ne: true }, importance: "high" },
+  unsorted: { needs_reply: { $ne: true }, importance: { $ne: "high" } },
+};
+
+function bucketFor(mail) {
   if (mail.needs_reply) return "reply";
   if (mail.importance === "high") return "important";
-  if ((mail.folder || "Inbox") === "Inbox") return "unsorted";
-  return null;
+  return "unsorted";
 }
 
 export const getInboxView = createServerFn({ method: "GET" })
@@ -597,6 +615,9 @@ export const getInboxView = createServerFn({ method: "GET" })
     z.object({
       query: z.string().max(120).optional(),
       focusId: z.string().optional(),
+      page: z.number().int().min(1).max(5000).optional(),
+      pageSize: z.number().int().optional(),
+      segment: z.enum(["all", "reply", "important", "unsorted"]).optional(),
     })
   )
   .handler(async ({ data, context }) => {
@@ -604,13 +625,16 @@ export const getInboxView = createServerFn({ method: "GET" })
     const { focused, sources } = await getFocus(base44);
     const mailbox = sources.find((entry) => entry.source === focused);
     await clearAnsweredReplies(base44, focused, sources);
+
     const needle = (data?.query || "").trim();
+    const pageSize = PAGE_SIZES.includes(data?.pageSize) ? data.pageSize : PAGE_SIZES[0];
+    const segment = data?.segment || "all";
 
     // Only mail still sitting in the inbox needs a decision. Anything already
     // filed is handled, so it stays in its folder instead of this list.
-    const clauses = [{ source: focused }, { folder: "Inbox" }];
+    const base = [{ source: focused }, { folder: "Inbox" }];
     if (needle) {
-      clauses.push({
+      base.push({
         $or: [
           { subject: { $regex: needle, $options: "i" } },
           { from_name: { $regex: needle, $options: "i" } },
@@ -619,37 +643,67 @@ export const getInboxView = createServerFn({ method: "GET" })
       });
     }
 
-    const [page, folders, filed] = await Promise.all([
-      base44.entities.MailMessage.filter({ $and: clauses }, { sort: "-received_at", limit: 200 }),
-      loadFolders(base44),
-      base44.entities.MailMessage.count({ source: focused, folder: { $ne: "Inbox" } }),
-    ]);
-
-    const items = (page.items ?? [])
-      .map((mail) => ({ ...mail, bucket: inboxBucket(mail) }))
-      .filter((mail) => mail.bucket);
-
-    // A message opened from Today may already be filed, so it isn't in the list
-    // above. Fetch it and show it at the top instead of losing the link.
+    // A message opened from Today may not match the active filter, so its page
+    // is worked out from how much newer mail sits above it. A message that was
+    // already filed isn't in this list at all, so it rides along on top.
+    let focusPage = 1;
     let pinned = null;
-    if (data?.focusId && !items.some((mail) => mail.id === data.focusId)) {
+    if (data?.focusId && !needle && segment === "all") {
       const record = await base44.entities.MailMessage.get(data.focusId).catch((error) => {
         if (error?.status === 404) return null;
         throw error;
       });
-      if (record && record.source === focused) pinned = { ...record, bucket: "pinned" };
+      if (record && record.source === focused) {
+        if ((record.folder || "Inbox") === "Inbox") {
+          const newer = await base44.entities.MailMessage.count({
+            source: focused,
+            folder: "Inbox",
+            received_at: { $gt: record.received_at },
+          });
+          focusPage = Math.floor(newer / pageSize) + 1;
+        } else {
+          pinned = { ...record, bucket: "pinned" };
+        }
+      }
     }
 
+    const [counts, filed] = await Promise.all([
+      Promise.all(
+        Object.values(BUCKETS).map((clause) =>
+          base44.entities.MailMessage.count({ $and: [...base, clause] })
+        )
+      ),
+      base44.entities.MailMessage.count({ source: focused, folder: { $ne: "Inbox" } }),
+    ]);
+
+    const byBucket = { reply: counts[0], important: counts[1], unsorted: counts[2] };
+    const total =
+      segment === "all" ? counts[0] + counts[1] + counts[2] : byBucket[segment];
+    const pageCount = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(Math.max(data?.page || focusPage, 1), pageCount);
+
+    const where =
+      segment === "all" ? { $and: base } : { $and: [...base, BUCKETS[segment]] };
+    const rows = await base44.entities.MailMessage.filter(
+      where,
+      "-received_at",
+      pageSize,
+      (page - 1) * pageSize
+    );
+
     return {
-      items: pinned ? [pinned, ...items] : items,
+      items: rows.map((mail) => ({ ...mail, bucket: bucketFor(mail) })),
+      pinned,
+      page,
+      pageSize,
+      pageCount,
+      total,
       filed,
-      counts: {
-        reply: items.filter((mail) => mail.bucket === "reply").length,
-        important: items.filter((mail) => mail.bucket === "important").length,
-        unsorted: items.filter((mail) => mail.bucket === "unsorted").length,
-      },
+      counts: byBucket,
       mailbox: { source: focused, label: mailbox?.label || "Mailbox" },
-      folders: folders
+      folders: (
+        await loadFolders(base44)
+      )
         .filter((folder) => (folder.source || "outlook") === focused)
         .map((folder) => ({ name: folder.name, tint: folder.tint || "#8A8A85" })),
     };

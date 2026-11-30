@@ -127,6 +127,17 @@ async function loadImapSources(base44) {
     }));
 }
 
+// Whether a mailbox is still connected, without asking the provider for its
+// account details — cheap enough to run before a page opens.
+export async function hasConnectedMailbox(base44) {
+  const [outlook, gmail, imapCount] = await Promise.all([
+    getOutlookConnection(base44),
+    getGmailConnection(base44),
+    base44.entities.MailAccount.count({}),
+  ]);
+  return Boolean(outlook || gmail || imapCount > 0);
+}
+
 export async function getSourceEntry(base44, source) {
   const sources = await getSources(base44);
   return sources.find((entry) => entry.source === source) || null;

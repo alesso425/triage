@@ -10,8 +10,8 @@ export const Route = createFileRoute("/_authed")({
     // A new account has no setup record yet, so it opens on Setup Triage; a
     // returning account opens on Today with its mailbox already recognised.
     if (context.location.pathname === "/") {
-      const { complete } = await getStartTarget();
-      if (!complete) throw redirect({ to: "/setup" });
+      const { complete, connected } = await getStartTarget();
+      if (!complete || !connected) throw redirect({ to: "/setup" });
     }
     return auth;
   },

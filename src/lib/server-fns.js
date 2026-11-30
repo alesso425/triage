@@ -20,6 +20,7 @@ import {
   getFocus,
   getSourceEntry,
   getSources,
+  hasConnectedMailbox,
   isSetupComplete,
   loadFolders,
   loadSetup,
@@ -406,12 +407,15 @@ export const getFolderInbox = createServerFn({ method: "GET" })
   });
 
 // Where a session should open: a new account has no setup record yet, so it
-// starts on Setup Triage; a returning account starts on Today.
+// starts on Setup Triage; a returning account starts on Today. A setup whose
+// mailbox has since been disconnected goes back to Setup as well.
 export const getStartTarget = createServerFn({ method: "GET" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
-    const setup = await loadSetup(context.getBase44());
-    return { complete: Boolean(setup?.setup_complete) };
+    const base44 = context.getBase44();
+    const setup = await loadSetup(base44);
+    if (!setup?.setup_complete) return { complete: false, connected: false };
+    return { complete: true, connected: await hasConnectedMailbox(base44) };
   });
 
 export const getSetupState = createServerFn({ method: "GET" })

@@ -32,6 +32,7 @@ import {
   sortGmailFirst,
   syncMailbox,
   tintFor,
+  trashInProvider,
   withImapEntry,
 } from "@/lib/mail-core.server";
 import { fetchMessageDetail } from "@/lib/message-detail.server";
@@ -220,6 +221,20 @@ export const fileMessage = createServerFn({ method: "POST" })
       folder: data.folder,
       needs_reply: false,
     });
+  });
+
+// The message goes to the mailbox's own Trash first; only then does the app
+// drop its copy, so nothing is lost if the provider refuses.
+export const deleteMessage = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string() }))
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const record = await base44.entities.MailMessage.get(data.id);
+    const entry = await getSourceEntry(base44, record.source || "outlook");
+    if (entry && record.external_id) await trashInProvider(entry, record);
+    await base44.entities.MailMessage.delete(data.id);
+    return { deleted: true };
   });
 
 export const getMessageDetail = createServerFn({ method: "GET" })

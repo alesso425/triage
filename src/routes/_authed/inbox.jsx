@@ -6,7 +6,13 @@ import InboxPagination, { PAGE_SIZES } from "@/components/inbox/InboxPagination"
 import MessageDialog from "@/components/inbox/MessageDialog";
 import ReplyDialog from "@/components/inbox/ReplyDialog";
 import RulePromptDialog from "@/components/inbox/RulePromptDialog";
-import { fileMessage, getInboxView, markHandled, saveRule } from "@/lib/server-fns";
+import {
+  deleteMessage,
+  fileMessage,
+  getInboxView,
+  markHandled,
+  saveRule,
+} from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_authed/inbox")({
   component: InboxPage,
@@ -159,6 +165,17 @@ function InboxPage() {
     }
   };
 
+  const remove = async (mail) => {
+    setBusyId(mail.id);
+    try {
+      await deleteMessage({ data: { id: mail.id } });
+      await refresh();
+      setOpenId(null);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const createRule = async () => {
     if (!rulePrompt) return;
     setRuleBusy(true);
@@ -231,6 +248,7 @@ function InboxPage() {
               busy={busyId === view.pinned.id}
               onToggle={() => setOpenId(openId === view.pinned.id ? null : view.pinned.id)}
               onMove={(folder) => move(view.pinned, folder)}
+              onDelete={() => remove(view.pinned)}
               onHandled={() => handled(view.pinned)}
               onOpenDetail={() => setDetailMail(view.pinned)}
               onReply={() => setReplyMail(view.pinned)}
@@ -259,6 +277,7 @@ function InboxPage() {
                   busy={busyId === mail.id}
                   onToggle={() => setOpenId(openId === mail.id ? null : mail.id)}
                   onMove={(folder) => move(mail, folder)}
+                  onDelete={() => remove(mail)}
                   onHandled={() => handled(mail)}
                   onOpenDetail={() => setDetailMail(mail)}
                   onReply={() => setReplyMail(mail)}

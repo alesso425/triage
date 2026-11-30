@@ -12,6 +12,7 @@ import SetupPrompt from "@/components/dashboard/SetupPrompt";
 import MessageDialog from "@/components/inbox/MessageDialog";
 import ReplyDialog from "@/components/inbox/ReplyDialog";
 import {
+  deleteMessage,
   dismissTracking,
   fileMessage,
   getDashboard,
@@ -107,6 +108,17 @@ function TodayPage() {
     }
   };
 
+  const remove = async (mail) => {
+    setBusyId(mail.id);
+    try {
+      await deleteMessage({ data: { id: mail.id } });
+      await load();
+      setOpenId(null);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const dismiss = async (mail) => {
     setBusyId(mail.id);
     try {
@@ -181,6 +193,7 @@ function TodayPage() {
               busyId={busyId}
               onToggle={(id) => setOpenId(openId === id ? null : id)}
               onMove={move}
+              onDelete={remove}
               onHandled={handled}
               onOpenDetail={setDetailMail}
               onReply={setReplyMail}

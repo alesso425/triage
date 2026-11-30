@@ -20,6 +20,7 @@ import {
   gmailInboxTotal,
   threadHasSentReply,
   toGmailMessageRecord,
+  trashGmailMessage,
   unfileGmailMessage,
 } from "@/lib/gmail.server";
 import {
@@ -36,6 +37,8 @@ import {
   renameImapFolder,
   restoreImapMessage,
   toImapMessageRecord,
+  trashImapMessage,
+  trashImapMessageOn,
   withImap,
 } from "@/lib/imap.server";
 import { classifyMessages } from "@/lib/triage.server";
@@ -330,6 +333,23 @@ export async function fileInProvider(entry, record, target, cache) {
   if (!folderId) return null;
   const moved = await moveMessage(token, record.external_id, folderId);
   return moved?.id ? { external_id: moved.id } : null;
+}
+
+// Sends the message to the mailbox's own Trash, so the provider keeps the copy
+// and the app can drop its record.
+export async function trashInProvider(entry, record) {
+  if (entry.provider === "imap") {
+    const uid = String(record.external_id || "").split(":").pop();
+    if (entry.client) await trashImapMessageOn(entry.client, uid);
+    else await trashImapMessage(entry.config, uid);
+    return;
+  }
+  const token = entry.connection.accessToken;
+  if (entry.provider === "gmail") {
+    await trashGmailMessage(token, gmailId(record));
+    return;
+  }
+  await moveMessage(token, record.external_id, "deleteditems");
 }
 
 async function syncSource(base44, entry, sourceFolders) {

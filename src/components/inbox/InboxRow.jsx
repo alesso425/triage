@@ -24,6 +24,7 @@ export default function InboxRow({
   busy,
   onToggle,
   onMove,
+  onDelete,
   onHandled,
   onOpenDetail,
   onReply,
@@ -89,6 +90,7 @@ export default function InboxRow({
           busy={busy}
           className="mb-5 ml-[22px] mr-1"
           onMove={onMove}
+          onDelete={onDelete}
           onHandled={onHandled}
           onOpenDetail={onOpenDetail}
           onReply={onReply}

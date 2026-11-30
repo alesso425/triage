@@ -1,4 +1,4 @@
-import { Check } from "lucide-react";
+import { Check, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import MoveToFolderMenu from "@/components/inbox/MoveToFolderMenu";
 import MailActionsMenu from "@/components/inbox/MailActionsMenu";
@@ -11,6 +11,7 @@ export default function MailExpandedPanel({
   busy,
   className,
   onMove,
+  onDelete,
   onHandled,
   onOpenDetail,
   onReply,
@@ -39,6 +40,16 @@ export default function MailExpandedPanel({
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <MoveToFolderMenu folders={folders} current={folder} busy={busy} onSelect={onMove} />
+        <button
+          type="button"
+          onClick={onDelete}
+          disabled={busy}
+          title="Delete email"
+          aria-label="Delete email"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border/80 text-muted-foreground transition-colors duration-200 hover:border-destructive/40 hover:text-destructive disabled:opacity-50"
+        >
+          <Trash2 className="h-3.5 w-3.5" strokeWidth={2} />
+        </button>
         {mail.needs_reply ? (
           <button
             type="button"

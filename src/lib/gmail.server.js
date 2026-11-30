@@ -118,6 +118,10 @@ export async function fileGmailMessage(accessToken, messageId, labelId) {
   });
 }
 
+export async function trashGmailMessage(accessToken, messageId) {
+  return gmailRequest(accessToken, `/messages/${messageId}/trash`, { method: "POST" });
+}
+
 export async function unfileGmailMessage(accessToken, messageId, labelId) {
   return gmailRequest(accessToken, `/messages/${messageId}/modify`, {
     method: "POST",

@@ -21,6 +21,7 @@ export default function ReplyQueue({
   busyId,
   onToggle,
   onMove,
+  onDelete,
   onHandled,
   onOpenDetail,
   onReply,
@@ -95,6 +96,7 @@ export default function ReplyQueue({
                 busy={busyId === mail.id}
                 className="mt-4 ml-0 sm:ml-[52px]"
                 onMove={(folder) => onMove(mail, folder)}
+                onDelete={() => onDelete(mail)}
                 onHandled={() => onHandled(mail)}
                 onOpenDetail={() => onOpenDetail(mail)}
                 onReply={() => onReply(mail)}

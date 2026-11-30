@@ -359,6 +359,16 @@ export async function moveImapMessage(config, uid, targetPath) {
   return withImap(config, (client) => moveImapMessageOn(client, uid, targetPath));
 }
 
+export async function trashImapMessageOn(client, uid) {
+  await client.command('SELECT "INBOX"');
+  await client.command(`UID STORE ${uid} +FLAGS (\\Deleted)`);
+  await client.command("EXPUNGE");
+}
+
+export async function trashImapMessage(config, uid) {
+  return withImap(config, (client) => trashImapMessageOn(client, uid));
+}
+
 export async function restoreImapMessage(config, folderPath, messageId) {
   if (!messageId) return;
   await withImap(config, async (client) => {

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import ComposeDialog from "@/components/inbox/ComposeDialog";
 import InboxRow from "@/components/inbox/InboxRow";
 import InboxPagination, { PAGE_SIZES } from "@/components/inbox/InboxPagination";
 import MessageDialog from "@/components/inbox/MessageDialog";
@@ -91,6 +94,7 @@ function InboxPage() {
   const [ruleBusy, setRuleBusy] = useState(false);
   const [detailMail, setDetailMail] = useState(null);
   const [replyMail, setReplyMail] = useState(null);
+  const [composing, setComposing] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -195,12 +199,24 @@ function InboxPage() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <h1 className="font-display text-[42px] leading-none tracking-tight md:text-[52px]">
-        Inbox
-      </h1>
-      <p className="mt-3 text-sm text-muted-foreground">
-        Only what needs you: replies you owe, important reading, and mail Triage couldn’t place.
-      </p>
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="font-display text-[42px] leading-none tracking-tight md:text-[52px]">
+            Inbox
+          </h1>
+          <p className="mt-3 text-sm text-muted-foreground">
+            Only what needs you: replies you owe, important reading, and mail Triage couldn’t place.
+          </p>
+        </div>
+        <Button
+          type="button"
+          onClick={() => setComposing(true)}
+          className="h-9 shrink-0 gap-1.5 rounded-full px-4 text-[12px]"
+        >
+          <Plus className="h-4 w-4" strokeWidth={2} />
+          New email
+        </Button>
+      </div>
       {view.filed ? (
         <p className="mt-2 font-mono text-[11px] text-muted-foreground/80">
           {view.filed} more already filed in your folders
@@ -302,6 +318,8 @@ function InboxPage() {
       <MessageDialog mail={detailMail} onClose={() => setDetailMail(null)} />
 
       <ReplyDialog mail={replyMail} onClose={() => setReplyMail(null)} onSent={refresh} />
+
+      <ComposeDialog open={composing} onClose={() => setComposing(false)} />
 
       <RulePromptDialog
         prompt={rulePrompt}

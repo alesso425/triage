@@ -297,3 +297,69 @@ export async function deliverReply(base44, entry, record, input) {
 
   return { sent: true, to: to[0], attachments: attachments.length };
 }
+
+async function sendNewWithGmail(entry, message) {
+  await gmailRequest(entry.connection.accessToken, "/messages/send", {
+    method: "POST",
+    body: JSON.stringify({
+      raw: base64OfText(buildMime(message))
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")
+        .replace(/=+$/, ""),
+    }),
+  });
+}
+
+async function sendNewWithOutlook(entry, message) {
+  await graphRequest(entry.connection.accessToken, "/me/sendMail", {
+    method: "POST",
+    body: JSON.stringify({
+      message: {
+        subject: message.subject,
+        body: { contentType: "HTML", content: message.html },
+        toRecipients: message.to.map(toRecipient),
+        ccRecipients: message.cc.map(toRecipient),
+        bccRecipients: message.bcc.map(toRecipient),
+        attachments: message.attachments.map((file) => ({
+          "@odata.type": "#microsoft.graph.fileAttachment",
+          name: file.name,
+          contentType: file.contentType,
+          contentBytes: base64OfBytes(file.bytes),
+        })),
+      },
+      saveToSentItems: true,
+    }),
+  });
+}
+
+// A brand-new message, sent from the mailbox the app is showing.
+export async function deliverNewMessage(base44, entry, input) {
+  const attachments = [];
+  for (const item of input.attachments ?? []) {
+    attachments.push(await readUploadedFile(base44, item));
+  }
+
+  const to = splitAddresses(input.to);
+  if (!to.length) throw new Error("Add at least one recipient.");
+
+  const message = {
+    from: entry.account?.email || "",
+    to,
+    cc: splitAddresses(input.cc),
+    bcc: splitAddresses(input.bcc),
+    subject: String(input.subject || "").trim() || "(no subject)",
+    inReplyTo: "",
+    references: "",
+    attachments,
+    html: `<div style="font-family:Helvetica,Arial,sans-serif;font-size:14px;line-height:1.6;color:#111111">${escapeHtml(
+      input.body
+    ).replace(/\n/g, "<br>")}</div>`,
+    text: input.body,
+  };
+
+  if (entry.provider === "gmail") await sendNewWithGmail(entry, message);
+  else if (entry.provider === "outlook") await sendNewWithOutlook(entry, message);
+  else await sendWithImap(entry, message);
+
+  return { sent: true, to: to[0], attachments: attachments.length };
+}

@@ -38,7 +38,7 @@ import {
   withImapEntry,
 } from "@/lib/mail-core.server";
 import { fetchMessageDetail } from "@/lib/message-detail.server";
-import { deliverReply } from "@/lib/reply.server";
+import { deliverNewMessage, deliverReply } from "@/lib/reply.server";
 
 export const getMailboxes = createServerFn({ method: "GET" })
   .middleware([requireUser])
@@ -329,6 +329,29 @@ export const sendReply = createServerFn({ method: "POST" })
     const entry = await getSourceEntry(base44, record.source || "outlook");
     if (!entry) throw new Error("That mailbox isn’t connected any more.");
     return deliverReply(base44, entry, record, data);
+  });
+
+export const sendNewMessage = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      to: z.string().min(3).max(600),
+      cc: z.string().max(600).optional(),
+      bcc: z.string().max(600).optional(),
+      subject: z.string().max(200).optional(),
+      body: z.string().min(1).max(20000),
+      attachments: z
+        .array(z.object({ file_uri: z.string().max(600), name: z.string().max(200) }))
+        .max(5)
+        .optional(),
+    })
+  )
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const { focused } = await getFocus(base44);
+    const entry = await getSourceEntry(base44, focused);
+    if (!entry) throw new Error("Connect a mailbox before sending an email.");
+    return deliverNewMessage(base44, entry, data);
   });
 
 export const markHandled = createServerFn({ method: "POST" })

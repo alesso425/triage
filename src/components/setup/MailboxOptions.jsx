@@ -169,14 +169,16 @@ export default function MailboxOptions({ accounts = [], onChanged }) {
         </DropdownMenu>
       </div>
 
-      <p className="mt-2.5 max-w-xl text-[12px] leading-relaxed text-muted-foreground">
-        {gmail
-          ? `${gmail.email || "Gmail"} — the folders below live in this mailbox.`
-          : "Press Gmail to link it, or open Other email for Outlook, AOL, Yahoo and other IMAP servers."}
-      </p>
+      {accounts.length > 0 ? (
+        <p className="mt-2.5 max-w-xl text-[12px] leading-relaxed text-muted-foreground">
+          {gmail
+            ? `${gmail.email || "Gmail"} — the folders below live in this mailbox.`
+            : "Press Gmail to link it, or open Other email for Outlook, AOL, Yahoo and other IMAP servers."}
+        </p>
+      ) : null}
       {note ? <p className="mt-1 text-[12px] text-[#3F5B4A]">{note}</p> : null}
 
-      {origin && (!gmail || !outlook) ? (
+      {origin && accounts.length > 0 && (!gmail || !outlook) ? (
         <div className="mt-3 max-w-xl rounded-xl border border-dashed border-border/70 px-3.5 py-3">
           <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
             Authorized redirect URI

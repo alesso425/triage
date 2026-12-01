@@ -8,6 +8,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import ImapConnectDialog from "@/components/setup/ImapConnectDialog";
+import { getOAuthSetup } from "@/lib/server-fns";
 
 const GMAIL_TONE = "#B4512F";
 const OUTLOOK_TONE = "#5B6B8A";
@@ -27,10 +28,12 @@ export default function MailboxOptions({ accounts = [], onChanged }) {
   const [imap, setImap] = useState({ open: false, preset: "yahoo" });
   const [note, setNote] = useState("");
   const [origin, setOrigin] = useState("");
+  const [ready, setReady] = useState({ gmail: true, outlook: true });
 
   // Back from the visitor's own Google/Microsoft sign-in, or from one that failed.
   useEffect(() => {
     setOrigin(window.location.origin);
+    getOAuthSetup().then(setReady).catch(() => {});
     const params = new URLSearchParams(window.location.search);
     const linked = params.get("linked");
     const failed = params.get("link_error");
@@ -68,6 +71,12 @@ export default function MailboxOptions({ accounts = [], onChanged }) {
   const connect = (source) => {
     if (IMAP_SOURCES.has(source)) {
       setImap({ open: true, preset: source === "imap" ? "custom" : source });
+      return;
+    }
+    if (ready[source] === false) {
+      setNote(
+        `Add your ${source === "gmail" ? "Google" : "Microsoft"} OAuth client ID and secret on the Secrets page, then try again.`
+      );
       return;
     }
     setChecking(source);
@@ -180,9 +189,13 @@ export default function MailboxOptions({ accounts = [], onChanged }) {
               {origin}/api/oauth/outlook/callback
             </p>
           ) : null}
+          <p className="mt-1 break-all font-mono text-[10px] text-muted-foreground">
+            GOOGLE_OAUTH_CLIENT_ID · GOOGLE_OAUTH_CLIENT_SECRET · MICROSOFT_OAUTH_CLIENT_ID ·
+            MICROSOFT_OAUTH_CLIENT_SECRET
+          </p>
           <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-            Add it to your own Google or Microsoft OAuth app so each visitor can sign in to their
-            own mailbox.
+            Add the URI above to your own Google or Microsoft OAuth app, and its client ID and
+            secret on the Secrets page — then each visitor signs in to their own mailbox.
           </p>
         </div>
       ) : null}

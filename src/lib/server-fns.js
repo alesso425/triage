@@ -38,6 +38,7 @@ import {
 } from "@/lib/mail-core.server";
 import { fetchMessageDetail } from "@/lib/message-detail.server";
 import { deliverNewMessage, deliverReply } from "@/lib/reply.server";
+import { isConfigured } from "@/lib/oauth-tokens.server";
 import { visitorClient } from "@/lib/visitor.server";
 
 export const getMailboxes = createServerFn({ method: "GET" })
@@ -154,6 +155,12 @@ export const getDashboard = createServerFn({ method: "GET" })
       stats: { replies: replyCount, tracked: trackedCount, filed, total },
     };
   });
+
+// Whether the app owner's own Google/Microsoft OAuth clients are in place yet.
+export const getOAuthSetup = createServerFn({ method: "GET" }).handler(async () => ({
+  gmail: isConfigured("gmail"),
+  outlook: isConfigured("outlook"),
+}));
 
 export const syncInbox = createServerFn({ method: "POST" })
   .handler(async ({ context }) => runSync(visitorClient(context.getBase44())));

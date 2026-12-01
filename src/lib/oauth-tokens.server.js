@@ -46,6 +46,12 @@ export function isProvider(provider) {
   return Object.prototype.hasOwnProperty.call(PROVIDERS, provider);
 }
 
+// True once the app owner's own OAuth client for that provider is in place.
+export function isConfigured(provider) {
+  const config = PROVIDERS[provider];
+  return Boolean(config?.clientId() && config.clientSecret());
+}
+
 export function redirectUriFor(origin, provider) {
   return `${String(origin).replace(/\/+$/, "")}/api/oauth/${provider}/callback`;
 }

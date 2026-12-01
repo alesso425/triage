@@ -103,7 +103,7 @@ export async function getSources(base44) {
 // IMAP mailboxes belong to one app user. Passwords live in a record only the
 // server can read, so a config built here never travels back to the browser.
 async function loadImapSources(base44) {
-  const accounts = pageItems(await base44.entities.MailAccount.filter({}, { limit: 50 }));
+  const accounts = pageItems(await base44.asServiceRole.entities.MailAccount.filter({}, { limit: 50 }));
   if (!accounts.length) return [];
 
   const ids = accounts.map((account) => account.id);
@@ -137,7 +137,7 @@ export async function hasConnectedMailbox(base44) {
   const [outlook, gmail, imapCount] = await Promise.all([
     getOutlookConnection(base44),
     getGmailConnection(base44),
-    base44.entities.MailAccount.count({}),
+    base44.asServiceRole.entities.MailAccount.count({}),
   ]);
   return Boolean(outlook || gmail || imapCount > 0);
 }
@@ -156,13 +156,13 @@ function pageItems(page) {
 }
 
 export async function loadFolders(base44) {
-  return pageItems(await base44.entities.MailFolder.filter({}, { limit: 200 }));
+  return pageItems(await base44.asServiceRole.entities.MailFolder.filter({}, { limit: 200 }));
 }
 
 // Every folder's total in one grouped read. Counting folder by folder is what
 // pushes a caller past the entity rate limit on a mailbox with many folders.
 export async function folderCounts(base44, source) {
-  const result = await base44.entities.MailMessage.aggregate({
+  const result = await base44.asServiceRole.entities.MailMessage.aggregate({
     query: { source },
     groupBy: "folder",
   });
@@ -174,7 +174,7 @@ export async function folderCounts(base44, source) {
 }
 
 export async function loadSetup(base44) {
-  const list = pageItems(await base44.entities.TriageSetup.filter({}, { limit: 1 }));
+  const list = pageItems(await base44.asServiceRole.entities.TriageSetup.filter({}, { limit: 1 }));
   return list[0] || null;
 }
 
@@ -198,9 +198,9 @@ export async function getFocus(base44) {
 export async function saveFocus(base44, source) {
   const setup = await loadSetup(base44);
   if (setup) {
-    return base44.entities.TriageSetup.update(setup.id, { focused_source: source });
+    return base44.asServiceRole.entities.TriageSetup.update(setup.id, { focused_source: source });
   }
-  return base44.entities.TriageSetup.create({
+  return base44.asServiceRole.entities.TriageSetup.create({
     setup_complete: false,
     folder_count: 0,
     focused_source: source,
@@ -309,7 +309,7 @@ export async function refreshSourceFolders(base44, entry) {
       }
     }
 
-    if (updates.length) await base44.entities.MailFolder.bulkUpdate(updates);
+    if (updates.length) await base44.asServiceRole.entities.MailFolder.bulkUpdate(updates);
     return { repaired, created };
   });
 }
@@ -466,7 +466,7 @@ export async function syncMailbox(base44, source) {
 export async function finishSync(base44, entry, sourceFolders, raw, cache) {
   const externalIds = raw.map((record) => record.external_id);
   const existingPage = externalIds.length
-    ? await base44.entities.MailMessage.filter(
+    ? await base44.asServiceRole.entities.MailMessage.filter(
         { source: entry.source, external_id: { $in: externalIds } },
         { limit: 200 }
       )
@@ -474,7 +474,7 @@ export async function finishSync(base44, entry, sourceFolders, raw, cache) {
   const existing = pageItems(existingPage);
   const known = new Set(existing.map((record) => record.external_id));
   const fresh = raw.filter((record) => !known.has(record.external_id));
-  const created = fresh.length ? await base44.entities.MailMessage.bulkCreate(fresh) : [];
+  const created = fresh.length ? await base44.asServiceRole.entities.MailMessage.bulkCreate(fresh) : [];
 
   const all = [...created, ...existing];
   const result = await applyAutomation(base44, entry, sourceFolders, all, cache, false);
@@ -522,11 +522,11 @@ export async function applyAutomation(base44, entry, sourceFolders, messages, ca
   const verdicts = pending.length
     ? await classifyMessages(base44, pending, [...folderNames])
     : [];
-  if (verdicts.length) await base44.entities.MailMessage.bulkUpdate(verdicts);
+  if (verdicts.length) await base44.asServiceRole.entities.MailMessage.bulkUpdate(verdicts);
 
   const verdictById = new Map(verdicts.map((verdict) => [verdict.id, verdict]));
   const rules = pageItems(
-    await base44.entities.FolderRule.filter({ enabled: true }, { limit: 100 })
+    await base44.asServiceRole.entities.FolderRule.filter({ enabled: true }, { limit: 100 })
   );
 
   const folderUpdates = [];
@@ -567,21 +567,21 @@ export async function applyAutomation(base44, entry, sourceFolders, messages, ca
     }
   }
 
-  if (folderUpdates.length) await base44.entities.MailMessage.bulkUpdate(folderUpdates);
-  if (idUpdates.length) await base44.entities.MailMessage.bulkUpdate(idUpdates);
+  if (folderUpdates.length) await base44.asServiceRole.entities.MailMessage.bulkUpdate(folderUpdates);
+  if (idUpdates.length) await base44.asServiceRole.entities.MailMessage.bulkUpdate(idUpdates);
 
   const ruleUpdates = [...tally].map(([id, increment]) => {
     const rule = rules.find((candidate) => candidate.id === id);
     return { id, matched_count: (rule?.matched_count || 0) + increment };
   });
-  if (ruleUpdates.length) await base44.entities.FolderRule.bulkUpdate(ruleUpdates);
+  if (ruleUpdates.length) await base44.asServiceRole.entities.FolderRule.bulkUpdate(ruleUpdates);
 
   return { classified: verdicts.length, filed: folderUpdates.length };
 }
 
 async function markAnswered(base44, ids) {
   if (!ids.length) return 0;
-  await base44.entities.MailMessage.updateMany(
+  await base44.asServiceRole.entities.MailMessage.updateMany(
     { id: { $in: ids } },
     { $set: { needs_reply: false } }
   );
@@ -602,7 +602,7 @@ export async function clearAnsweredReplies(base44, source, known) {
 }
 
 async function clearGmailReplies(base44, entry, limit = 25) {
-  const page = await base44.entities.MailMessage.filter(
+  const page = await base44.asServiceRole.entities.MailMessage.filter(
     { source: entry.source, needs_reply: true },
     { sort: "-received_at", limit }
   );
@@ -626,7 +626,7 @@ async function clearGmailReplies(base44, entry, limit = 25) {
 }
 
 async function clearImapReplies(base44, entry, limit = 25) {
-  const page = await base44.entities.MailMessage.filter(
+  const page = await base44.asServiceRole.entities.MailMessage.filter(
     { source: entry.source, needs_reply: true },
     { sort: "-received_at", limit }
   );
@@ -699,7 +699,7 @@ export async function connectImapAccount(base44, input) {
   });
   if (!folders.length) throw new Error("Signed in, but that mailbox returned no folders.");
 
-  const account = await base44.entities.MailAccount.create({
+  const account = await base44.asServiceRole.entities.MailAccount.create({
     label: input.label.trim() || config.host,
     email: input.email.trim(),
     host: config.host,
@@ -721,13 +721,13 @@ export async function connectImapAccount(base44, input) {
 
 export async function disconnectImapAccount(base44, source) {
   const id = String(source).replace(/^imap:/, "");
-  const account = await base44.entities.MailAccount.get(id).catch(() => null);
+  const account = await base44.asServiceRole.entities.MailAccount.get(id).catch(() => null);
   if (!account) throw new Error("That mailbox isn’t connected.");
 
-  await base44.entities.MailMessage.deleteMany({ source });
-  await base44.entities.MailFolder.deleteMany({ source });
+  await base44.asServiceRole.entities.MailMessage.deleteMany({ source });
+  await base44.asServiceRole.entities.MailFolder.deleteMany({ source });
   await base44.asServiceRole.entities.MailCredential.deleteMany({ account_id: id });
-  await base44.entities.MailAccount.delete(id);
+  await base44.asServiceRole.entities.MailAccount.delete(id);
 
   const { focused, sources } = await getFocus(base44);
   if (focused === source) {

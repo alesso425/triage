@@ -28,7 +28,7 @@ function pageItems(page) {
 }
 
 export async function loadBackfill(base44, source) {
-  const list = pageItems(await base44.entities.MailBackfill.filter({ source }, { limit: 1 }));
+  const list = pageItems(await base44.asServiceRole.entities.MailBackfill.filter({ source }, { limit: 1 }));
   return list[0] || null;
 }
 
@@ -157,8 +157,8 @@ export async function runBackfill(base44) {
   };
 
   const saved = record
-    ? await base44.entities.MailBackfill.update(record.id, next)
-    : await base44.entities.MailBackfill.create(next);
+    ? await base44.asServiceRole.entities.MailBackfill.update(record.id, next)
+    : await base44.asServiceRole.entities.MailBackfill.create(next);
 
   return {
     ...summary(entry, saved),

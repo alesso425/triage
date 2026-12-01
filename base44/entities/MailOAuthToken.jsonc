@@ -1,0 +1,68 @@
+{
+  "name": "MailOAuthToken",
+  "type": "object",
+  "properties": {
+    "visitor_id": {
+      "type": "string",
+      "description": "The browser visitor whose mailbox these tokens belong to."
+    },
+    "provider": {
+      "type": "string",
+      "enum": [
+        "gmail",
+        "outlook"
+      ],
+      "enumColors": [
+        "red",
+        "blue"
+      ],
+      "description": "Which provider the visitor signed in to."
+    },
+    "account_email": {
+      "type": "string",
+      "description": "The address of the mailbox that was authorised."
+    },
+    "access_token": {
+      "type": "string",
+      "description": "Short-lived OAuth access token. Read by the server only."
+    },
+    "refresh_token": {
+      "type": "string",
+      "description": "Used by the server to renew the access token. Never sent to the browser."
+    },
+    "scope": {
+      "type": "string",
+      "description": "The permissions the visitor granted."
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the access token stops working."
+    }
+  },
+  "required": [
+    "provider"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

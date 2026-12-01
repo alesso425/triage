@@ -1,3 +1,5 @@
+import { visitorAccessToken } from "@/lib/oauth-tokens.server";
+
 const GRAPH = "https://graph.microsoft.com/v1.0";
 
 export async function graphRequest(accessToken, path, options = {}) {
@@ -14,13 +16,10 @@ export async function graphRequest(accessToken, path, options = {}) {
   return text ? JSON.parse(text) : null;
 }
 
+// The visitor's own Outlook tokens, from their own Microsoft sign-in.
 export async function getOutlookConnection(base44) {
-  try {
-    const connection = await base44.asServiceRole.connectors.getConnection("outlook");
-    return connection?.accessToken ? connection : null;
-  } catch {
-    return null;
-  }
+  const accessToken = await visitorAccessToken(base44, "outlook").catch(() => null);
+  return accessToken ? { accessToken } : null;
 }
 
 const MESSAGE_SELECT =

@@ -1,3 +1,5 @@
+import { visitorAccessToken } from "@/lib/oauth-tokens.server";
+
 const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
 
 export async function gmailRequest(accessToken, path, options = {}) {
@@ -14,13 +16,10 @@ export async function gmailRequest(accessToken, path, options = {}) {
   return text ? JSON.parse(text) : null;
 }
 
+// The visitor's own Gmail tokens, from their own Google sign-in.
 export async function getGmailConnection(base44) {
-  try {
-    const connection = await base44.asServiceRole.connectors.getConnection("gmail");
-    return connection?.accessToken ? connection : null;
-  } catch {
-    return null;
-  }
+  const accessToken = await visitorAccessToken(base44, "gmail").catch(() => null);
+  return accessToken ? { accessToken } : null;
 }
 
 export async function fetchGmailAccount(accessToken) {

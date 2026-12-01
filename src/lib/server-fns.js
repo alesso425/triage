@@ -12,7 +12,6 @@ import {
   applyAutomation,
   clearAnsweredReplies,
   connectImapAccount,
-  connectMailProvider,
   disconnectMailProvider,
   ensureProviderFolder,
   fileInProvider,
@@ -806,12 +805,6 @@ export const connectImapMailbox = createServerFn({ method: "POST" })
     })
   )
   .handler(async ({ data, context }) => connectImapAccount(visitorClient(context.getBase44()), data));
-
-export const connectMailProviderAccount = createServerFn({ method: "POST" })
-  .validator(z.object({ source: z.enum(["gmail", "outlook"]) }))
-  .handler(async ({ data, context }) =>
-    connectMailProvider(visitorClient(context.getBase44()), data.source)
-  );
 
 // Disconnecting works for every mailbox type and only touches this visitor's
 // own mail, folders, rules and trash.

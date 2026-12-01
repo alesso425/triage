@@ -11,6 +11,7 @@ const SCOPED = new Set([
   "MailTrash",
   "MailBackfill",
   "MailAccount",
+  "MailOAuthToken",
   "TriageSetup",
 ]);
 

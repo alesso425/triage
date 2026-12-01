@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -8,7 +8,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import ImapConnectDialog from "@/components/setup/ImapConnectDialog";
-import { connectMailProviderAccount } from "@/lib/server-fns";
 
 const GMAIL_TONE = "#B4512F";
 const OUTLOOK_TONE = "#5B6B8A";
@@ -27,6 +26,25 @@ export default function MailboxOptions({ accounts = [], onChanged }) {
   const [checking, setChecking] = useState("");
   const [imap, setImap] = useState({ open: false, preset: "yahoo" });
   const [note, setNote] = useState("");
+  const [origin, setOrigin] = useState("");
+
+  // Back from the visitor's own Google/Microsoft sign-in, or from one that failed.
+  useEffect(() => {
+    setOrigin(window.location.origin);
+    const params = new URLSearchParams(window.location.search);
+    const linked = params.get("linked");
+    const failed = params.get("link_error");
+    if (linked) {
+      setNote(
+        `${linked === "gmail" ? "Gmail" : "Outlook"} is linked — choose this mailbox’s folders below.`
+      );
+      window.dispatchEvent(new Event("mailboxes:changed"));
+      onChanged?.();
+    } else if (failed) {
+      setNote(params.get("reason") || "Couldn’t link that mailbox.");
+    }
+    if (linked || failed) window.history.replaceState({}, "", window.location.pathname);
+  }, []);
 
   const gmail = accounts.find((account) => account.source === "gmail");
   const outlook = accounts.find((account) => account.source === "outlook");
@@ -45,24 +63,16 @@ export default function MailboxOptions({ accounts = [], onChanged }) {
     scrollTo(result.source);
   };
 
-  const connect = async (source) => {
+  // Gmail and Outlook open the visitor's own sign-in. Their tokens are stored
+  // against this browser alone, so the mailbox is theirs and nobody else's.
+  const connect = (source) => {
     if (IMAP_SOURCES.has(source)) {
       setImap({ open: true, preset: source === "imap" ? "custom" : source });
       return;
     }
     setChecking(source);
     setNote("");
-    try {
-      const result = await connectMailProviderAccount({ data: { source } });
-      window.dispatchEvent(new Event("mailboxes:changed"));
-      setNote(`${result.email || result.label} is linked — choose this mailbox’s folders below.`);
-      await onChanged?.();
-      scrollTo(source);
-    } catch (error) {
-      setNote(error?.message || "Couldn’t link that mailbox.");
-    } finally {
-      setChecking("");
-    }
+    window.location.href = `/api/oauth/${source}/start`;
   };
 
   return (
@@ -156,6 +166,26 @@ export default function MailboxOptions({ accounts = [], onChanged }) {
           : "Press Gmail to link it, or open Other email for Outlook, AOL, Yahoo and other IMAP servers."}
       </p>
       {note ? <p className="mt-1 text-[12px] text-[#3F5B4A]">{note}</p> : null}
+
+      {origin && (!gmail || !outlook) ? (
+        <div className="mt-3 max-w-xl rounded-xl border border-dashed border-border/70 px-3.5 py-3">
+          <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+            Authorized redirect URI
+          </p>
+          {!gmail ? (
+            <p className="mt-1 break-all font-mono text-[11px]">{origin}/api/oauth/gmail/callback</p>
+          ) : null}
+          {!outlook ? (
+            <p className="mt-0.5 break-all font-mono text-[11px]">
+              {origin}/api/oauth/outlook/callback
+            </p>
+          ) : null}
+          <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+            Add it to your own Google or Microsoft OAuth app so each visitor can sign in to their
+            own mailbox.
+          </p>
+        </div>
+      ) : null}
 
       <ImapConnectDialog
         open={imap.open}

@@ -42,6 +42,7 @@ import {
   trashImapMessageOn,
   withImap,
 } from "@/lib/imap.server";
+import { clearConnection } from "@/lib/oauth-tokens.server";
 import { classifyMessages } from "@/lib/triage.server";
 
 export const SOURCE_LABELS = { outlook: "Outlook", gmail: "Gmail" };
@@ -71,37 +72,32 @@ export function sortGmailFirst(sources) {
     .sort((a, b) => (a.source === "gmail" ? -1 : b.source === "gmail" ? 1 : 0));
 }
 
-// Gmail and Outlook are the app's own connections: a visitor sees one only
-// after linking it from Setup Triage, so a new visitor starts with nothing.
+// Gmail and Outlook count as connected only once this visitor has signed in to
+// their own account, so a new visitor starts with nothing.
 export async function getSources(base44) {
-  const setup = await loadSetup(base44);
   const [outlook, gmail, imap] = await Promise.all([
-    setup?.outlook_connected
-      ? getOutlookConnection(base44).then(async (connection) =>
-          connection
-            ? {
-                source: "outlook",
-                provider: "outlook",
-                label: SOURCE_LABELS.outlook,
-                connection,
-                account: await fetchAccount(connection.accessToken).catch(() => null),
-              }
-            : null
-        )
-      : null,
-    setup?.gmail_connected
-      ? getGmailConnection(base44).then(async (connection) =>
-          connection
-            ? {
-                source: "gmail",
-                provider: "gmail",
-                label: SOURCE_LABELS.gmail,
-                connection,
-                account: await fetchGmailAccount(connection.accessToken).catch(() => null),
-              }
-            : null
-        )
-      : null,
+    getOutlookConnection(base44).then(async (connection) =>
+      connection
+        ? {
+            source: "outlook",
+            provider: "outlook",
+            label: SOURCE_LABELS.outlook,
+            connection,
+            account: await fetchAccount(connection.accessToken).catch(() => null),
+          }
+        : null
+    ),
+    getGmailConnection(base44).then(async (connection) =>
+      connection
+        ? {
+            source: "gmail",
+            provider: "gmail",
+            label: SOURCE_LABELS.gmail,
+            connection,
+            account: await fetchGmailAccount(connection.accessToken).catch(() => null),
+          }
+        : null
+    ),
     loadImapSources(base44),
   ]);
   return [outlook, gmail, ...imap].filter(Boolean);
@@ -141,10 +137,11 @@ async function loadImapSources(base44) {
 // Whether a mailbox is still connected, without asking the provider for its
 // account details — cheap enough to run before a page opens.
 export async function hasConnectedMailbox(base44) {
-  const setup = await loadSetup(base44);
-  if (setup?.gmail_connected || setup?.outlook_connected) return true;
-  const imapCount = await base44.asServiceRole.entities.MailAccount.count({});
-  return imapCount > 0;
+  const [tokens, imapCount] = await Promise.all([
+    base44.asServiceRole.entities.MailOAuthToken.filter({}, { limit: 1 }),
+    base44.asServiceRole.entities.MailAccount.count({}),
+  ]);
+  return (tokens?.items?.length || 0) > 0 || imapCount > 0;
 }
 
 export async function getSourceEntry(base44, source) {
@@ -744,20 +741,9 @@ export async function disconnectImapAccount(base44, source) {
   return { disconnected: source };
 }
 
-// Linking Gmail or Outlook is what marks the mailbox as this visitor's own:
-// from then on its mail, folders and rules are theirs alone.
-export async function connectMailProvider(base44, source) {
-  const connection =
-    source === "gmail" ? await getGmailConnection(base44) : await getOutlookConnection(base44);
-  if (!connection) {
-    throw new Error(`${SOURCE_LABELS[source] || "That mailbox"} isn’t available to link yet.`);
-  }
-
-  const account =
-    source === "gmail"
-      ? await fetchGmailAccount(connection.accessToken).catch(() => null)
-      : await fetchAccount(connection.accessToken).catch(() => null);
-
+// Called once the visitor's own sign-in has stored their tokens, so the mailbox
+// is marked as theirs and Setup Triage can offer its folders.
+export async function markProviderConnected(base44, source) {
   const flag = source === "gmail" ? "gmail_connected" : "outlook_connected";
   const setup = await loadSetup(base44);
   if (setup) {
@@ -771,7 +757,7 @@ export async function connectMailProvider(base44, source) {
     });
   }
 
-  return { source, label: SOURCE_LABELS[source], email: account?.email || "" };
+  return { source, label: SOURCE_LABELS[source] };
 }
 
 // Unlinking drops that mailbox's mail, folders, rules and trash for this
@@ -783,6 +769,7 @@ export async function disconnectMailProvider(base44, source) {
   if (!setup) throw new Error("That mailbox isn’t connected.");
   const flag = source === "gmail" ? "gmail_connected" : "outlook_connected";
   await base44.asServiceRole.entities.TriageSetup.update(setup.id, { [flag]: false });
+  await clearConnection(base44, source);
 
   await base44.asServiceRole.entities.MailMessage.deleteMany({ source });
   await base44.asServiceRole.entities.MailFolder.deleteMany({ source });

@@ -27,6 +27,7 @@ export default function MailboxOptions({ accounts = [], onChanged }) {
   const [checking, setChecking] = useState("");
   const [imap, setImap] = useState({ open: false, preset: "yahoo" });
   const [note, setNote] = useState("");
+  const [setupUri, setSetupUri] = useState("");
   const [origin, setOrigin] = useState("");
   const [ready, setReady] = useState({ gmail: true, outlook: true });
 
@@ -60,6 +61,7 @@ export default function MailboxOptions({ accounts = [], onChanged }) {
 
   const connected = async (result) => {
     setImap({ open: false, preset: "yahoo" });
+    setSetupUri("");
     setNote(`${result.label} is linked — choose the folders Triage may use below.`);
     window.dispatchEvent(new Event("mailboxes:changed"));
     await onChanged?.(result);
@@ -74,13 +76,15 @@ export default function MailboxOptions({ accounts = [], onChanged }) {
       return;
     }
     if (ready[source] === false) {
+      setSetupUri(`${window.location.origin}/api/oauth/${source}/callback`);
       setNote(
-        `Add your ${source === "gmail" ? "Google" : "Microsoft"} OAuth client ID and secret on the Secrets page, then try again.`
+        `Add your ${source === "gmail" ? "Google" : "Microsoft"} OAuth client ID and secret on the Secrets page, and register this redirect URI in that OAuth app, then try again.`
       );
       return;
     }
     setChecking(source);
     setNote("");
+    setSetupUri("");
     window.location.href = `/api/oauth/${source}/start`;
   };
 
@@ -176,7 +180,16 @@ export default function MailboxOptions({ accounts = [], onChanged }) {
             : "Press Gmail to link it, or open Other email for Outlook, AOL, Yahoo and other IMAP servers."}
         </p>
       ) : null}
-      {note ? <p className="mt-1 text-[12px] text-[#3F5B4A]">{note}</p> : null}
+      {note ? (
+        <div className="mt-1 max-w-xl text-[12px] text-[#3F5B4A]">
+          <p>{note}</p>
+          {setupUri ? (
+            <p className="mt-0.5 break-all font-mono text-[11px] text-muted-foreground">
+              {setupUri}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       {origin && accounts.length > 0 && (!gmail || !outlook) ? (
         <div className="mt-3 max-w-xl rounded-xl border border-dashed border-border/70 px-3.5 py-3">

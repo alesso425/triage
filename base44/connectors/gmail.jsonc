@@ -1,8 +1,9 @@
 {
   "type": "gmail",
   "scopes": [
+    "https://www.googleapis.com/auth/gmail.send",
+    "email",
     "https://www.googleapis.com/auth/gmail.readonly",
-    "https://www.googleapis.com/auth/gmail.modify",
-    "email"
+    "https://www.googleapis.com/auth/gmail.modify"
   ]
 }

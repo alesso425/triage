@@ -2,6 +2,10 @@
   "name": "MailBackfill",
   "type": "object",
   "properties": {
+    "visitor_id": {
+      "type": "string",
+      "description": "The browser visitor whose mailbox this progress belongs to."
+    },
     "source": {
       "type": "string",
       "description": "Mailbox key this progress belongs to: gmail, outlook, or imap:<MailAccount id>."

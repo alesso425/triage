@@ -2,6 +2,10 @@
   "name": "FolderRule",
   "type": "object",
   "properties": {
+    "visitor_id": {
+      "type": "string",
+      "description": "The browser visitor whose mail this rule sorts."
+    },
     "match_value": {
       "type": "string"
     },

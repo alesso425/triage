@@ -2,6 +2,10 @@
   "name": "MailTrash",
   "type": "object",
   "properties": {
+    "visitor_id": {
+      "type": "string",
+      "description": "The browser visitor who deleted this message."
+    },
     "source": {
       "type": "string",
       "description": "Mailbox key the message came from: gmail, outlook, or imap:<MailAccount id>."

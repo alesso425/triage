@@ -45,9 +45,14 @@ export default function AppShell() {
   const [mailboxes, setMailboxes] = useState({ accounts: [], focused: "" });
 
   useEffect(() => {
-    getMailboxes()
-      .then((state) => setMailboxes(state))
-      .catch(() => setMailboxes({ accounts: [], focused: "" }));
+    const load = () =>
+      getMailboxes()
+        .then((state) => setMailboxes(state))
+        .catch(() => setMailboxes({ accounts: [], focused: "" }));
+    load();
+    // Setup Triage reports every link and unlink, so the list stays current.
+    window.addEventListener("mailboxes:changed", load);
+    return () => window.removeEventListener("mailboxes:changed", load);
   }, []);
 
   return (

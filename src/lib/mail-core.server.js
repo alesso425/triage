@@ -71,30 +71,37 @@ export function sortGmailFirst(sources) {
     .sort((a, b) => (a.source === "gmail" ? -1 : b.source === "gmail" ? 1 : 0));
 }
 
+// Gmail and Outlook are the app's own connections: a visitor sees one only
+// after linking it from Setup Triage, so a new visitor starts with nothing.
 export async function getSources(base44) {
+  const setup = await loadSetup(base44);
   const [outlook, gmail, imap] = await Promise.all([
-    getOutlookConnection(base44).then(async (connection) =>
-      connection
-        ? {
-            source: "outlook",
-            provider: "outlook",
-            label: SOURCE_LABELS.outlook,
-            connection,
-            account: await fetchAccount(connection.accessToken).catch(() => null),
-          }
-        : null
-    ),
-    getGmailConnection(base44).then(async (connection) =>
-      connection
-        ? {
-            source: "gmail",
-            provider: "gmail",
-            label: SOURCE_LABELS.gmail,
-            connection,
-            account: await fetchGmailAccount(connection.accessToken).catch(() => null),
-          }
-        : null
-    ),
+    setup?.outlook_connected
+      ? getOutlookConnection(base44).then(async (connection) =>
+          connection
+            ? {
+                source: "outlook",
+                provider: "outlook",
+                label: SOURCE_LABELS.outlook,
+                connection,
+                account: await fetchAccount(connection.accessToken).catch(() => null),
+              }
+            : null
+        )
+      : null,
+    setup?.gmail_connected
+      ? getGmailConnection(base44).then(async (connection) =>
+          connection
+            ? {
+                source: "gmail",
+                provider: "gmail",
+                label: SOURCE_LABELS.gmail,
+                connection,
+                account: await fetchGmailAccount(connection.accessToken).catch(() => null),
+              }
+            : null
+        )
+      : null,
     loadImapSources(base44),
   ]);
   return [outlook, gmail, ...imap].filter(Boolean);
@@ -134,12 +141,10 @@ async function loadImapSources(base44) {
 // Whether a mailbox is still connected, without asking the provider for its
 // account details — cheap enough to run before a page opens.
 export async function hasConnectedMailbox(base44) {
-  const [outlook, gmail, imapCount] = await Promise.all([
-    getOutlookConnection(base44),
-    getGmailConnection(base44),
-    base44.asServiceRole.entities.MailAccount.count({}),
-  ]);
-  return Boolean(outlook || gmail || imapCount > 0);
+  const setup = await loadSetup(base44);
+  if (setup?.gmail_connected || setup?.outlook_connected) return true;
+  const imapCount = await base44.asServiceRole.entities.MailAccount.count({});
+  return imapCount > 0;
 }
 
 export async function getSourceEntry(base44, source) {
@@ -726,6 +731,8 @@ export async function disconnectImapAccount(base44, source) {
 
   await base44.asServiceRole.entities.MailMessage.deleteMany({ source });
   await base44.asServiceRole.entities.MailFolder.deleteMany({ source });
+  await base44.asServiceRole.entities.MailTrash.deleteMany({ source });
+  await base44.asServiceRole.entities.MailBackfill.deleteMany({ source });
   await base44.asServiceRole.entities.MailCredential.deleteMany({ account_id: id });
   await base44.asServiceRole.entities.MailAccount.delete(id);
 
@@ -734,5 +741,55 @@ export async function disconnectImapAccount(base44, source) {
     const next = sources[0];
     await saveFocus(base44, next?.source || "gmail");
   }
+  return { disconnected: source };
+}
+
+// Linking Gmail or Outlook is what marks the mailbox as this visitor's own:
+// from then on its mail, folders and rules are theirs alone.
+export async function connectMailProvider(base44, source) {
+  const connection =
+    source === "gmail" ? await getGmailConnection(base44) : await getOutlookConnection(base44);
+  if (!connection) {
+    throw new Error(`${SOURCE_LABELS[source] || "That mailbox"} isn’t available to link yet.`);
+  }
+
+  const account =
+    source === "gmail"
+      ? await fetchGmailAccount(connection.accessToken).catch(() => null)
+      : await fetchAccount(connection.accessToken).catch(() => null);
+
+  const flag = source === "gmail" ? "gmail_connected" : "outlook_connected";
+  const setup = await loadSetup(base44);
+  if (setup) {
+    await base44.asServiceRole.entities.TriageSetup.update(setup.id, { [flag]: true });
+  } else {
+    await base44.asServiceRole.entities.TriageSetup.create({
+      setup_complete: false,
+      folder_count: 0,
+      focused_source: source,
+      [flag]: true,
+    });
+  }
+
+  return { source, label: SOURCE_LABELS[source], email: account?.email || "" };
+}
+
+// Unlinking drops that mailbox's mail, folders, rules and trash for this
+// visitor only, then moves the app to a mailbox they still have.
+export async function disconnectMailProvider(base44, source) {
+  if (String(source).startsWith("imap:")) return disconnectImapAccount(base44, source);
+
+  const setup = await loadSetup(base44);
+  if (!setup) throw new Error("That mailbox isn’t connected.");
+  const flag = source === "gmail" ? "gmail_connected" : "outlook_connected";
+  await base44.asServiceRole.entities.TriageSetup.update(setup.id, { [flag]: false });
+
+  await base44.asServiceRole.entities.MailMessage.deleteMany({ source });
+  await base44.asServiceRole.entities.MailFolder.deleteMany({ source });
+  await base44.asServiceRole.entities.MailTrash.deleteMany({ source });
+  await base44.asServiceRole.entities.MailBackfill.deleteMany({ source });
+
+  const { focused, sources } = await getFocus(base44);
+  if (focused === source) await saveFocus(base44, sources[0]?.source || "gmail");
   return { disconnected: source };
 }

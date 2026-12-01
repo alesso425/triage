@@ -40,12 +40,9 @@ export default function MailboxSwitcher({ accounts = [] }) {
       <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Mailboxes</p>
 
       {accounts.length === 0 ? (
-        <>
-          <p className="mt-2 text-sm font-medium">None linked</p>
-          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            Link a mailbox in Setup Triage.
-          </p>
-        </>
+        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+          Link a mailbox in Setup Triage.
+        </p>
       ) : (
         <ul className="mt-2 space-y-1">
           {accounts.map((account) => {
@@ -86,17 +83,15 @@ export default function MailboxSwitcher({ accounts = [] }) {
                     </span>
                   </span>
                 </button>
-                {account.source.startsWith("imap:") ? (
-                  <button
-                    type="button"
-                    onClick={() => disconnect(account)}
-                    disabled={busy}
-                    title={`Disconnect ${account.label}`}
-                    className="absolute right-1 top-1.5 rounded-full p-1 text-muted-foreground transition-colors hover:bg-background hover:text-foreground disabled:opacity-40"
-                  >
-                    <X className="h-3 w-3" strokeWidth={2} />
-                  </button>
-                ) : null}
+                <button
+                  type="button"
+                  onClick={() => disconnect(account)}
+                  disabled={busy}
+                  title={`Disconnect ${account.label}`}
+                  className="absolute right-1 top-1.5 rounded-full p-1 text-muted-foreground transition-colors hover:bg-background hover:text-foreground disabled:opacity-40"
+                >
+                  <X className="h-3 w-3" strokeWidth={2} />
+                </button>
               </li>
             );
           })}

@@ -12,7 +12,8 @@ import {
   applyAutomation,
   clearAnsweredReplies,
   connectImapAccount,
-  disconnectImapAccount,
+  connectMailProvider,
+  disconnectMailProvider,
   ensureProviderFolder,
   fileInProvider,
   folderCounts,
@@ -38,10 +39,11 @@ import {
 } from "@/lib/mail-core.server";
 import { fetchMessageDetail } from "@/lib/message-detail.server";
 import { deliverNewMessage, deliverReply } from "@/lib/reply.server";
+import { visitorClient } from "@/lib/visitor.server";
 
 export const getMailboxes = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
-    const { focused, sources } = await getFocus(context.getBase44());
+    const { focused, sources } = await getFocus(visitorClient(context.getBase44()));
     return {
       focused,
       accounts: sources.map((entry) => ({
@@ -57,7 +59,7 @@ export const getMailboxes = createServerFn({ method: "GET" })
 export const setFocusedMailbox = createServerFn({ method: "POST" })
   .validator(z.object({ source: z.string().min(1).max(60) }))
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44();
+    const base44 = visitorClient(context.getBase44());
     const sources = await getSources(base44);
     if (!sources.some((entry) => entry.source === data.source)) {
       throw new Error("That mailbox isn’t connected.");
@@ -69,14 +71,14 @@ export const setFocusedMailbox = createServerFn({ method: "POST" })
 export const checkMailbox = createServerFn({ method: "POST" })
   .validator(z.object({ source: z.string().min(1).max(60) }))
   .handler(async ({ data, context }) => {
-    const sources = await getSources(context.getBase44());
+    const sources = await getSources(visitorClient(context.getBase44()));
     const entry = sources.find((item) => item.source === data.source);
     return { connected: Boolean(entry), email: entry?.account?.email || "" };
   });
 
 export const getDashboard = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
-    const base44 = context.getBase44();
+    const base44 = visitorClient(context.getBase44());
     const { focused, sources, setup } = await getFocus(base44);
     const mailbox = sources.find((entry) => entry.source === focused);
     const linked = Boolean(mailbox);
@@ -155,7 +157,7 @@ export const getDashboard = createServerFn({ method: "GET" })
   });
 
 export const syncInbox = createServerFn({ method: "POST" })
-  .handler(async ({ context }) => runSync(context.getBase44()));
+  .handler(async ({ context }) => runSync(visitorClient(context.getBase44())));
 
 export const listMessages = createServerFn({ method: "GET" })
   .validator(
@@ -166,7 +168,7 @@ export const listMessages = createServerFn({ method: "GET" })
     })
   )
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44();
+    const base44 = visitorClient(context.getBase44());
     const filter = data?.filter || "all";
     const needle = (data?.query || "").trim();
 
@@ -197,7 +199,7 @@ export const listMessages = createServerFn({ method: "GET" })
 export const fileMessage = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.string(), folder: z.string().min(1).max(60) }))
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44();
+    const base44 = visitorClient(context.getBase44());
     const record = await base44.asServiceRole.entities.MailMessage.get(data.id);
     const entry = await getSourceEntry(base44, record.source || "outlook");
 
@@ -222,7 +224,7 @@ export const fileMessage = createServerFn({ method: "POST" })
 export const deleteMessage = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.string() }))
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44();
+    const base44 = visitorClient(context.getBase44());
     const record = await base44.asServiceRole.entities.MailMessage.get(data.id);
     const entry = await getSourceEntry(base44, record.source || "outlook");
     if (entry && record.external_id) await trashInProvider(entry, record);
@@ -238,7 +240,7 @@ const TRASH_LIMIT = 15;
 
 export const getTrash = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
-    const base44 = context.getBase44();
+    const base44 = visitorClient(context.getBase44());
     const { focused, sources } = await getFocus(base44);
     const mailbox = sources.find((entry) => entry.source === focused);
     const page = await base44.asServiceRole.entities.MailTrash.filter(
@@ -256,7 +258,7 @@ export const getTrash = createServerFn({ method: "GET" })
 export const restoreTrashedMessage = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.string() }))
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44();
+    const base44 = visitorClient(context.getBase44());
     const record = await base44.asServiceRole.entities.MailTrash.get(data.id);
     const entry = await getSourceEntry(base44, record.source || "outlook");
     if (!entry) throw new Error("That mailbox isn’t connected any more.");
@@ -290,7 +292,7 @@ export const restoreTrashedMessage = createServerFn({ method: "POST" })
 export const getMessageDetail = createServerFn({ method: "GET" })
   .validator(z.object({ id: z.string() }))
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44();
+    const base44 = visitorClient(context.getBase44());
     const record = await base44.asServiceRole.entities.MailMessage.get(data.id);
     const entry = await getSourceEntry(base44, record.source || "outlook");
     if (!entry) throw new Error("That mailbox isn’t connected any more.");
@@ -311,7 +313,7 @@ export const sendReply = createServerFn({ method: "POST" })
     })
   )
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44();
+    const base44 = visitorClient(context.getBase44());
     const record = await base44.asServiceRole.entities.MailMessage.get(data.id);
     const entry = await getSourceEntry(base44, record.source || "outlook");
     if (!entry) throw new Error("That mailbox isn’t connected any more.");
@@ -333,7 +335,7 @@ export const sendNewMessage = createServerFn({ method: "POST" })
     })
   )
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44();
+    const base44 = visitorClient(context.getBase44());
     const { focused } = await getFocus(base44);
     const entry = await getSourceEntry(base44, focused);
     if (!entry) throw new Error("Connect a mailbox before sending an email.");
@@ -343,7 +345,7 @@ export const sendNewMessage = createServerFn({ method: "POST" })
 export const markHandled = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.string() }))
   .handler(async ({ data, context }) =>
-    context.getBase44().entities.MailMessage.update(data.id, { needs_reply: false })
+    visitorClient(context.getBase44()).entities.MailMessage.update(data.id, { needs_reply: false })
   );
 
 // Leaving Worth tracking only stops the watching — the message keeps its folder
@@ -351,12 +353,12 @@ export const markHandled = createServerFn({ method: "POST" })
 export const dismissTracking = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.string() }))
   .handler(async ({ data, context }) =>
-    context.getBase44().entities.MailMessage.update(data.id, { tracking_dismissed: true })
+    visitorClient(context.getBase44()).entities.MailMessage.update(data.id, { tracking_dismissed: true })
   );
 
 export const rerunAutomation = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
-    const base44 = context.getBase44();
+    const base44 = visitorClient(context.getBase44());
     const { focused, sources } = await getFocus(base44);
     const entry = sources.find((item) => item.source === focused);
     if (!entry) return { error: "That mailbox isn’t linked yet." };
@@ -395,15 +397,15 @@ export const rerunAutomation = createServerFn({ method: "POST" })
   });
 
 export const getBackfillState = createServerFn({ method: "GET" })
-  .handler(async ({ context }) => readBackfillState(context.getBase44()));
+  .handler(async ({ context }) => readBackfillState(visitorClient(context.getBase44())));
 
 export const runBackfill = createServerFn({ method: "POST" })
-  .handler(async ({ context }) => runBackfillBatch(context.getBase44()));
+  .handler(async ({ context }) => runBackfillBatch(visitorClient(context.getBase44())));
 
 export const renameFolder = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.string(), name: z.string().min(1).max(40) }))
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44();
+    const base44 = visitorClient(context.getBase44());
     const record = await base44.asServiceRole.entities.MailFolder.get(data.id);
     const nextName = data.name.trim();
     if (!nextName || nextName === record.name) return record;
@@ -461,7 +463,7 @@ export const renameFolder = createServerFn({ method: "POST" })
 export const getFolderInbox = createServerFn({ method: "GET" })
   .validator(z.object({ id: z.string() }))
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44();
+    const base44 = visitorClient(context.getBase44());
     const folder = await base44.asServiceRole.entities.MailFolder.get(data.id).catch((error) => {
       if (error?.status === 404) return null;
       throw error;
@@ -489,7 +491,7 @@ export const getFolderInbox = createServerFn({ method: "GET" })
 // mailbox has since been disconnected goes back to Setup as well.
 export const getStartTarget = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
-    const base44 = context.getBase44();
+    const base44 = visitorClient(context.getBase44());
     const setup = await loadSetup(base44);
     if (!setup?.setup_complete) return { complete: false, connected: false };
     return { complete: true, connected: await hasConnectedMailbox(base44) };
@@ -497,7 +499,7 @@ export const getStartTarget = createServerFn({ method: "GET" })
 
 export const getSetupState = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
-    const base44 = context.getBase44();
+    const base44 = visitorClient(context.getBase44());
     const sources = await getSources(base44);
     const [folders, setupComplete] = await Promise.all([
       loadFolders(base44),
@@ -538,7 +540,7 @@ export const completeSetup = createServerFn({ method: "POST" })
     })
   )
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44();
+    const base44 = visitorClient(context.getBase44());
     const sources = await getSources(base44);
     const { focused } = await getFocus(base44);
     const records = [];
@@ -586,11 +588,20 @@ export const completeSetup = createServerFn({ method: "POST" })
     await base44.asServiceRole.entities.MailFolder.deleteMany({});
     if (records.length) await base44.asServiceRole.entities.MailFolder.bulkCreate(records);
 
+    // The linked mailboxes and the triage times survive a folder re-pick.
+    const previous = await loadSetup(base44);
     await base44.asServiceRole.entities.TriageSetup.deleteMany({});
     await base44.asServiceRole.entities.TriageSetup.create({
       setup_complete: true,
       folder_count: records.length,
       focused_source: focused,
+      gmail_connected: Boolean(previous?.gmail_connected),
+      outlook_connected: Boolean(previous?.outlook_connected),
+      morning_time: previous?.morning_time,
+      morning_last_run: previous?.morning_last_run,
+      bedtime_enabled: Boolean(previous?.bedtime_enabled),
+      bedtime_time: previous?.bedtime_time,
+      bedtime_last_run: previous?.bedtime_last_run,
     });
 
     return { folderCount: records.length };
@@ -598,7 +609,7 @@ export const completeSetup = createServerFn({ method: "POST" })
 
 export const getFolders = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
-    const base44 = context.getBase44();
+    const base44 = visitorClient(context.getBase44());
     const { focused, sources } = await getFocus(base44);
     const mailbox = sources.find((entry) => entry.source === focused);
     const [allFolders, rulePage] = await Promise.all([
@@ -650,7 +661,7 @@ export const saveRule = createServerFn({ method: "POST" })
     })
   )
   .handler(async ({ data, context }) =>
-    context.getBase44().entities.FolderRule.create({
+    visitorClient(context.getBase44()).entities.FolderRule.create({
       match_value: data.match_value.trim(),
       target_folder: data.target_folder.trim(),
       enabled: true,
@@ -661,12 +672,12 @@ export const saveRule = createServerFn({ method: "POST" })
 export const toggleRule = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.string(), enabled: z.boolean() }))
   .handler(async ({ data, context }) =>
-    context.getBase44().entities.FolderRule.update(data.id, { enabled: data.enabled })
+    visitorClient(context.getBase44()).entities.FolderRule.update(data.id, { enabled: data.enabled })
   );
 
 export const deleteRule = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.string() }))
-  .handler(async ({ data, context }) => context.getBase44().entities.FolderRule.delete(data.id));
+  .handler(async ({ data, context }) => visitorClient(context.getBase44()).entities.FolderRule.delete(data.id));
 
 export const PAGE_SIZES = [20, 50, 100];
 
@@ -695,7 +706,7 @@ export const getInboxView = createServerFn({ method: "GET" })
     })
   )
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44();
+    const base44 = visitorClient(context.getBase44());
     const { focused, sources } = await getFocus(base44);
     const mailbox = sources.find((entry) => entry.source === focused);
     await clearAnsweredReplies(base44, focused, sources);
@@ -794,16 +805,21 @@ export const connectImapMailbox = createServerFn({ method: "POST" })
       password: z.string().min(1).max(200),
     })
   )
-  .handler(async ({ data, context }) => connectImapAccount(context.getBase44(), data));
+  .handler(async ({ data, context }) => connectImapAccount(visitorClient(context.getBase44()), data));
 
+export const connectMailProviderAccount = createServerFn({ method: "POST" })
+  .validator(z.object({ source: z.enum(["gmail", "outlook"]) }))
+  .handler(async ({ data, context }) =>
+    connectMailProvider(visitorClient(context.getBase44()), data.source)
+  );
+
+// Disconnecting works for every mailbox type and only touches this visitor's
+// own mail, folders, rules and trash.
 export const disconnectMailbox = createServerFn({ method: "POST" })
   .validator(z.object({ source: z.string().min(1).max(60) }))
-  .handler(async ({ data, context }) => {
-    if (!data.source.startsWith("imap:")) {
-      throw new Error("Only added IMAP mailboxes can be disconnected here.");
-    }
-    return disconnectImapAccount(context.getBase44(), data.source);
-  });
+  .handler(async ({ data, context }) =>
+    disconnectMailProvider(visitorClient(context.getBase44()), data.source)
+  );
 
 // The evening run, kept to the hours the Bedtime Triage dropdown offers.
 const BEDTIME_START = 18 * 60;
@@ -816,7 +832,7 @@ function minutesOf(value) {
 
 export const getBedtime = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
-    const setup = await loadSetup(context.getBase44());
+    const setup = await loadSetup(visitorClient(context.getBase44()));
     return {
       enabled: Boolean(setup?.bedtime_enabled),
       time: setup?.bedtime_time || "21:00",
@@ -832,7 +848,7 @@ export const saveBedtime = createServerFn({ method: "POST" })
       throw new Error("Choose a time between 6:00 PM and 11:55 PM.");
     }
 
-    const base44 = context.getBase44();
+    const base44 = visitorClient(context.getBase44());
     const setup = await loadSetup(base44);
     if (setup) {
       await base44.asServiceRole.entities.TriageSetup.update(setup.id, {
@@ -859,7 +875,7 @@ const MORNING_END = 12 * 60;
 
 export const getMorning = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
-    const setup = await loadSetup(context.getBase44());
+    const setup = await loadSetup(visitorClient(context.getBase44()));
     return { time: setup?.morning_time || "07:00", lastRun: setup?.morning_last_run || "" };
   });
 
@@ -871,7 +887,7 @@ export const saveMorning = createServerFn({ method: "POST" })
       throw new Error("Choose a time between 4:00 AM and 12:00 PM.");
     }
 
-    const base44 = context.getBase44();
+    const base44 = visitorClient(context.getBase44());
     const setup = await loadSetup(base44);
     if (setup) {
       await base44.asServiceRole.entities.TriageSetup.update(setup.id, { morning_time: data.time });

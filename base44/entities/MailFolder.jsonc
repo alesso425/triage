@@ -2,6 +2,10 @@
   "name": "MailFolder",
   "type": "object",
   "properties": {
+    "visitor_id": {
+      "type": "string",
+      "description": "The browser visitor who chose this folder."
+    },
     "name": {
       "type": "string"
     },

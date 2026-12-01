@@ -2,6 +2,10 @@
   "name": "TriageSetup",
   "type": "object",
   "properties": {
+    "visitor_id": {
+      "type": "string",
+      "description": "The browser visitor this setup belongs to. Every read and write is narrowed to it."
+    },
     "setup_complete": {
       "type": "boolean",
       "default": false
@@ -14,6 +18,16 @@
       "type": "string",
       "default": "gmail",
       "description": "The mailbox (provider) whose mail the app is currently showing."
+    },
+    "gmail_connected": {
+      "type": "boolean",
+      "default": false,
+      "description": "Whether this visitor has linked Gmail from Setup Triage."
+    },
+    "outlook_connected": {
+      "type": "boolean",
+      "default": false,
+      "description": "Whether this visitor has linked Outlook from Setup Triage."
     },
     "morning_time": {
       "type": "string",

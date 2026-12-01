@@ -2,6 +2,10 @@
   "name": "MailMessage",
   "type": "object",
   "properties": {
+    "visitor_id": {
+      "type": "string",
+      "description": "The browser visitor whose mailbox this message came from."
+    },
     "external_id": {
       "type": "string"
     },

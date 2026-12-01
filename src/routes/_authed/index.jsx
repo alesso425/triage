@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { format } from "date-fns";
-import { RefreshCw } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Plus } from "lucide-react";
 import StatBanner from "@/components/dashboard/StatBanner";
 import ReplyQueue from "@/components/dashboard/ReplyQueue";
 import TrackedList from "@/components/dashboard/TrackedList";
 import FolderGlance from "@/components/dashboard/FolderGlance";
 import ConnectPrompt from "@/components/dashboard/ConnectPrompt";
 import SetupPrompt from "@/components/dashboard/SetupPrompt";
+import ComposeDialog from "@/components/inbox/ComposeDialog";
 import MessageDialog from "@/components/inbox/MessageDialog";
 import ReplyDialog from "@/components/inbox/ReplyDialog";
 import {
@@ -17,7 +17,6 @@ import {
   fileMessage,
   getDashboard,
   markHandled,
-  rerunAutomation,
 } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_authed/")({
@@ -39,52 +38,38 @@ const EMPTY = {
 function TodayPage() {
   const navigate = useNavigate();
   const [state, setState] = useState(EMPTY);
-  const [syncing, setSyncing] = useState(false);
-  const [note, setNote] = useState("");
   const [openId, setOpenId] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const [detailMail, setDetailMail] = useState(null);
   const [replyMail, setReplyMail] = useState(null);
+  const [composing, setComposing] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const today = useMemo(() => new Date(), []);
 
+  // One retry: a preview reload or a brief provider hiccup shouldn't leave the
+  // page looking as though the mailbox were disconnected.
   const load = useCallback(async () => {
-    const data = await getDashboard();
-    if (data.setupComplete === false) {
-      navigate({ to: "/setup", replace: true });
-      return;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const data = await getDashboard();
+        if (data.setupComplete === false) {
+          navigate({ to: "/setup", replace: true });
+          return;
+        }
+        setLoadError(false);
+        setState({ loading: false, ...data });
+        return;
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 700));
+      }
     }
-    setState({ loading: false, ...data });
+    setState((prev) => ({ ...prev, loading: false }));
+    setLoadError(true);
   }, [navigate]);
 
   useEffect(() => {
-    load().catch(() => setState((prev) => ({ ...prev, loading: false })));
+    load();
   }, [load]);
-
-  // The same pass the Automation tab runs: refresh folders, sync the mailbox and
-  // re-sort the latest 50 messages.
-  const sync = async () => {
-    setSyncing(true);
-    setNote("");
-    try {
-      const result = await rerunAutomation();
-      if (result.error) {
-        setNote(result.error);
-      } else if (result.needsSetup) {
-        setNote("Choose your folders in Setup Triage first.");
-      } else {
-        const checked = (result.repaired || 0) + (result.created || 0);
-        const parts = [`${result.imported || 0} new`];
-        if (checked) parts.push(`${checked} folder${checked === 1 ? "" : "s"} checked`);
-        parts.push(`${result.scanned || 0} re-read`, `${result.filed || 0} filed`);
-        setNote(parts.join(" · "));
-        await load();
-      }
-    } catch {
-      setNote("Sync didn’t finish. Try again in a moment.");
-    } finally {
-      setSyncing(false);
-    }
-  };
 
   const move = async (mail, folder) => {
     setBusyId(mail.id);
@@ -145,36 +130,49 @@ function TodayPage() {
         </div>
         <button
           type="button"
-          onClick={sync}
-          disabled={syncing}
-          className="inline-flex items-center gap-2 rounded-full bg-foreground px-4 py-2.5 text-xs text-background transition-opacity hover:opacity-85 disabled:opacity-50"
+          onClick={() => setComposing(true)}
+          className="inline-flex items-center gap-2 rounded-full bg-foreground px-4 py-2.5 text-xs text-background transition-opacity hover:opacity-85"
         >
-          <RefreshCw className={cn("h-3.5 w-3.5", syncing && "animate-spin")} strokeWidth={2} />
-          {syncing ? "Reading inbox" : "Sync inbox"}
+          <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+          New email
         </button>
       </div>
 
       <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
-        {connected
-          ? `${stats.replies} messages want an answer, ${stats.tracked} need watching. Everything else is already in its folder.`
-          : `Link ${mailbox.label} and Triage will read your inbox, decide what needs you and file the rest.`}
+        {loadError
+          ? "Your mailbox is still linked — Triage just couldn’t read it this time."
+          : connected
+            ? `${stats.replies} messages want an answer, ${stats.tracked} need watching. Everything else is already in its folder.`
+            : `Link ${mailbox.label} and Triage will read your inbox, decide what needs you and file the rest.`}
       </p>
-      {note ? <p className="mt-3 text-xs text-[#3F5B4A]">{note}</p> : null}
-
-      {!connected && !loading ? <ConnectPrompt label={mailbox.label} /> : null}
+      {!loadError && !connected && !loading ? <ConnectPrompt label={mailbox.label} /> : null}
       {state.missingAccounts?.length ? <SetupPrompt accounts={state.missingAccounts} /> : null}
 
       <StatBanner stats={stats} />
 
-      {isEmpty ? (
+      {loadError ? (
+        <div className="mt-10 rounded-2xl border border-dashed border-border px-6 py-14 text-center">
+          <p className="font-display text-2xl">Couldn’t read your inbox.</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Nothing has changed in your mailbox. Try once more.
+          </p>
+          <button
+            type="button"
+            onClick={load}
+            className="mt-5 inline-flex items-center gap-2 rounded-full bg-foreground px-4 py-2 text-xs text-background transition-opacity hover:opacity-85"
+          >
+            Try again
+          </button>
+        </div>
+      ) : isEmpty ? (
         <div className="mt-10 rounded-2xl border border-dashed border-border px-6 py-14 text-center">
           <p className="font-display text-2xl">
             {connected ? "No mail read yet." : "Your mailbox isn’t linked."}
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
             {connected
-              ? "Press Sync inbox to pull your most recent messages."
-              : `Approve the ${mailbox.label} connection when you’re ready, then sync — nothing is read until then.`}
+              ? "New mail appears here as Triage reads your inbox."
+              : `Approve the ${mailbox.label} connection when you’re ready — nothing is read until then.`}
           </p>
         </div>
       ) : (
@@ -215,6 +213,8 @@ function TodayPage() {
       <MessageDialog mail={detailMail} onClose={() => setDetailMail(null)} />
 
       <ReplyDialog mail={replyMail} onClose={() => setReplyMail(null)} onSent={load} />
+
+      <ComposeDialog open={composing} onClose={() => setComposing(false)} />
     </div>
   );
 }

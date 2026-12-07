@@ -24,6 +24,7 @@ const BROWSER_PREBUNDLE = [
 ];
 
 export default defineConfig({
+  server: { open: true },
   optimizeDeps: { include: [...PREBUNDLE, ...BROWSER_PREBUNDLE] },
   environments: {
     ssr: {

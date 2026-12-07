@@ -6,9 +6,12 @@ A full-stack Base44 app: [TanStack Start](https://tanstack.com/start) (React 19,
 
 | Route | File |
 | --- | --- |
-| `/` | `src/routes/index.jsx` — a placeholder home page, replaced by the app's own |
+| `/` | `src/routes/_authed/index.jsx` — the Triage home page |
+| `/setup` | `src/routes/_authed/setup.jsx` — initial mailbox setup |
 
 ## Run locally
+
+Open a terminal in the project root (the folder containing `package.json`) and run:
 
 ```bash
 npm ci
@@ -16,6 +19,12 @@ base44 login   # one-time per machine
 base44 link    # one-time per clone
 base44 dev     # local backend + app together
 ```
+
+Keep the terminal running and open the frontend **Local** URL printed in the terminal in your browser (normally `http://localhost:5173/`; use the printed URL if the port differs). First-time visitors are redirected to `/setup`. Stop the server with Ctrl+C.
+
+Do not open a source file directly in the browser: this app requires the development server and Base44 backend. If the server does not start, check the terminal output and confirm the project is linked to Base44.
+
+`base44 link` stores the selected app ID in `base44/.app.jsonc`. When you run `base44 dev`, the CLI passes that ID to Vite as `VITE_BASE44_APP_ID`; you do not need to enter it separately. Start with `base44 dev`, not `npm run dev`, so the frontend receives the ID and the local backend is started. If the ID error persists, check the command and the full terminal or browser error without sharing credentials.
 
 ## Build and publish
 

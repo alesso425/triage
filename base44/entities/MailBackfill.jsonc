@@ -33,44 +33,9 @@
     "source"
   ],
   "rls": {
-    "read": {
-      "$or": [
-        {
-          "created_by_id": "{{user.id}}"
-        },
-        {
-          "user_condition": {
-            "role": "admin"
-          }
-        }
-      ]
-    },
-    "create": {
-      "created_by_id": "{{user.id}}"
-    },
-    "update": {
-      "$or": [
-        {
-          "created_by_id": "{{user.id}}"
-        },
-        {
-          "user_condition": {
-            "role": "admin"
-          }
-        }
-      ]
-    },
-    "delete": {
-      "$or": [
-        {
-          "created_by_id": "{{user.id}}"
-        },
-        {
-          "user_condition": {
-            "role": "admin"
-          }
-        }
-      ]
-    }
+    "read": { "user_condition": { "collaborator_role": "editor" } },
+    "create": { "user_condition": { "collaborator_role": "editor" } },
+    "update": { "user_condition": { "collaborator_role": "editor" } },
+    "delete": { "user_condition": { "collaborator_role": "editor" } }
   }
 }

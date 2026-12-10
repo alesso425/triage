@@ -162,7 +162,7 @@ function parseListResponse({ text, literals }) {
   if (raw.startsWith('"')) {
     path = raw.slice(1, raw.lastIndexOf('"')).replace(/\\(.)/g, "$1");
   } else if (raw.includes("\u0000")) {
-    path = literals[Number(raw.replace(/\u0000/g, ""))] ?? "";
+    path = literals[Number(raw.replaceAll("\u0000", ""))] ?? "";
   } else {
     path = raw;
   }

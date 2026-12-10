@@ -43,11 +43,18 @@ const currentUser = (context) =>
 //   createServerFn().middleware([requireUser]).handler(({ context }) => context.user.id)
 export const requireUser = createMiddleware({ type: "function" }).server(async ({ next, context }) => {
   const user = await currentUser(context);
-  if (!user) {
+  if (!user?.id || typeof user.id !== "string") {
     setResponseStatus(401);
     throw Object.assign(new Error("Unauthorized"), { status: 401, code: "UNAUTHORIZED" });
   }
-  return next({ context: { user } });
+  const client = context.getBase44();
+  return next({ context: { user, getBase44: () => new Proxy(client, {
+    get(target, prop) {
+      if (prop === "authenticatedOwnerId") return user.id;
+      const value = target[prop];
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  }) } });
 });
 
 // The same for a server route: `server: { middleware: [requireUserRoute], handlers }` answers

@@ -72,7 +72,6 @@
     "react-hot-toast": "^2.6.0",
     "react-leaflet": "^5.0.0",
     "react-markdown": "^9.0.1",
-    "react-quill-new": "^3.8.3",
     "react-resizable-panels": "^2.1.7",
     "recharts": "^2.15.4",
     "sonner": "^2.0.1",
@@ -96,6 +95,9 @@
     "wrangler": "^4.130.0"
   },
   "overrides": {
+    "engine.io-client": {
+      "ws": "8.23.2"
+    },
     "undici": "7.30.1"
   }
 }

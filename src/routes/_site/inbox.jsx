@@ -145,11 +145,30 @@ function InboxPage() {
     setPage(1);
   };
 
+  // Acting on a message updates the list in place. Re-reading the whole view
+  // after every action is what used to burn through the entity rate limit.
+  const applyToView = (mail, change) =>
+    setView((prev) => {
+      const counted = mail.bucket !== "pinned";
+      const counts = { ...(prev.counts ?? {}) };
+      if (counted && counts[mail.bucket] !== undefined) {
+        counts[mail.bucket] = Math.max(0, counts[mail.bucket] - 1);
+      }
+      return change({ prev, counts, counted });
+    });
+
   const move = async (mail, folder) => {
     setBusyId(mail.id);
     try {
       await fileMessage({ data: { id: mail.id, folder } });
-      await refresh();
+      applyToView(mail, ({ prev, counts, counted }) => ({
+        ...prev,
+        items: (prev.items ?? []).filter((item) => item.id !== mail.id),
+        pinned: prev.pinned?.id === mail.id ? null : prev.pinned,
+        counts,
+        total: counted ? Math.max(0, (prev.total || 0) - 1) : prev.total,
+        filed: counted ? (prev.filed || 0) + 1 : prev.filed,
+      }));
       setOpenId(null);
       const sender = mail.from_email || mail.from_name;
       if (sender) setRulePrompt({ sender, folder });
@@ -162,7 +181,21 @@ function InboxPage() {
     setBusyId(mail.id);
     try {
       await markHandled({ data: { id: mail.id } });
-      await refresh();
+      const nextBucket = mail.importance === "high" ? "important" : "unsorted";
+      const leavesList = segment === "reply";
+      applyToView(mail, ({ prev, counts, counted }) => {
+        if (counted && !leavesList) counts[nextBucket] = (counts[nextBucket] || 0) + 1;
+        const patched = { ...mail, needs_reply: false, bucket: nextBucket };
+        return {
+          ...prev,
+          items: leavesList
+            ? (prev.items ?? []).filter((item) => item.id !== mail.id)
+            : (prev.items ?? []).map((item) => (item.id === mail.id ? patched : item)),
+          pinned: prev.pinned?.id === mail.id ? patched : prev.pinned,
+          counts,
+          total: counted && leavesList ? Math.max(0, (prev.total || 0) - 1) : prev.total,
+        };
+      });
       setOpenId(null);
     } finally {
       setBusyId(null);
@@ -173,7 +206,13 @@ function InboxPage() {
     setBusyId(mail.id);
     try {
       await deleteMessage({ data: { id: mail.id } });
-      await refresh();
+      applyToView(mail, ({ prev, counts, counted }) => ({
+        ...prev,
+        items: (prev.items ?? []).filter((item) => item.id !== mail.id),
+        pinned: prev.pinned?.id === mail.id ? null : prev.pinned,
+        counts,
+        total: counted ? Math.max(0, (prev.total || 0) - 1) : prev.total,
+      }));
       setOpenId(null);
     } finally {
       setBusyId(null);

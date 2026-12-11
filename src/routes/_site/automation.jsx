@@ -7,7 +7,7 @@ import BedtimeCard from "@/components/automation/BedtimeCard";
 import MorningCard from "@/components/automation/MorningCard";
 import { getFolders, rerunAutomation } from "@/lib/server-fns";
 
-export const Route = createFileRoute("/_authed/automation")({
+export const Route = createFileRoute("/_site/automation")({
   component: AutomationPage,
   head: () => ({ meta: [{ title: "Automation — Triage" }] }),
 });

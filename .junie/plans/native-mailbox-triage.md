@@ -12,6 +12,8 @@ Deliver installable Windows, macOS and Android apps with separate desktop and An
 - Aim to reflect external mailbox changes within approximately one minute while online; display last successful sync, pending operations and actionable errors. Provider limits, network failures and mobile background restrictions can delay updates.
 - Preserve existing rules, automation settings and manual mailbox actions; never report a provider operation as successful before confirmation.
 - Secure accounts and mailbox credentials; require authentication and ownership checks. Preserve existing user data through an explicitly verified migration, without treating browser-controlled visitor IDs as proof of ownership.
+- Keep the existing setup page mostly intact and use the first mailbox connection to establish identity; request reconnection if it is lost. For an IMAP-first user, use email verification without a new password and allow entry of IMAP connection details.
+- Pause implementation rather than require a separate app sign-in if a secure, supported mailbox-based session cannot be established.
 - iOS support and app-store publication are outside the initial scope.
 
 # Technical Design

@@ -19,7 +19,7 @@ import {
   markHandled,
 } from "@/lib/server-fns";
 
-export const Route = createFileRoute("/_authed/")({
+export const Route = createFileRoute("/_site/")({
   component: TodayPage,
   head: () => ({ meta: [{ title: "Today — Triage" }] }),
 });

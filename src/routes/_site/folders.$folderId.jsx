@@ -4,7 +4,7 @@ import { ArrowLeft, ExternalLink } from "lucide-react";
 import { receivedLabel } from "@/lib/format-date";
 import { getFolderInbox } from "@/lib/server-fns";
 
-export const Route = createFileRoute("/_authed/folders/$folderId")({
+export const Route = createFileRoute("/_site/folders/$folderId")({
   component: FolderInboxPage,
   head: () => ({ meta: [{ title: "Folder — Triage" }] }),
 });

@@ -17,7 +17,7 @@ import {
   saveRule,
 } from "@/lib/server-fns";
 
-export const Route = createFileRoute("/_authed/inbox")({
+export const Route = createFileRoute("/_site/inbox")({
   component: InboxPage,
   head: () => ({ meta: [{ title: "Inbox — Triage" }] }),
   validateSearch: (search) => ({

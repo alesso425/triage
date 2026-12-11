@@ -6,8 +6,8 @@ A full-stack Base44 app: [TanStack Start](https://tanstack.com/start) (React 19,
 
 | Route | File |
 | --- | --- |
-| `/` | `src/routes/_authed/index.jsx` — the Triage home page |
-| `/setup` | `src/routes/_authed/setup.jsx` — initial mailbox setup |
+| `/` | `src/routes/_site/index.jsx` — the Triage home page |
+| `/setup` | `src/routes/_site/setup.jsx` — initial mailbox setup |
 
 ## Run locally
 
@@ -20,7 +20,7 @@ base44 link    # one-time per clone
 base44 dev     # local backend + app together
 ```
 
-Keep the terminal running and open the frontend **Local** URL printed in the terminal in your browser (normally `http://localhost:5173/`; use the printed URL if the port differs). First-time visitors are redirected to `/setup`. Stop the server with Ctrl+C.
+Keep the terminal running and open the frontend **Local** URL printed in the terminal in your browser (normally `http://localhost:5173/`; use the printed URL if the port differs). First-time visitors are redirected to `/setup`, where they connect their mailbox accounts; there is no separate app sign-in. Mailboxes and app data are scoped to a long-lived, HttpOnly browser session, so clearing that browser's cookies starts a new workspace. Stop the server with Ctrl+C.
 
 Do not open a source file directly in the browser: this app requires the development server and Base44 backend. If the server does not start, check the terminal output and confirm the project is linked to Base44.
 

@@ -4,7 +4,7 @@ import AccountFolderPicker from "@/components/setup/AccountFolderPicker";
 import MailboxOptions from "@/components/setup/MailboxOptions";
 import { completeSetup, getSetupState } from "@/lib/server-fns";
 
-export const Route = createFileRoute("/_authed/setup")({
+export const Route = createFileRoute("/_site/setup")({
   component: SetupPage,
   head: () => ({ meta: [{ title: "Setup Triage" }] }),
 });

@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import FolderRow from "@/components/folders/FolderRow";
 import { getFolders } from "@/lib/server-fns";
 
-export const Route = createFileRoute("/_authed/folders/")({
+export const Route = createFileRoute("/_site/folders/")({
   component: FoldersPage,
   head: () => ({ meta: [{ title: "Folders — Triage" }] }),
 });

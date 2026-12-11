@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import TrashRow from "@/components/trash/TrashRow";
 import { getTrash, restoreTrashedMessage } from "@/lib/server-fns";
 
-export const Route = createFileRoute("/_authed/trash")({
+export const Route = createFileRoute("/_site/trash")({
   component: TrashPage,
   head: () => ({ meta: [{ title: "Trash — Triage" }] }),
 });

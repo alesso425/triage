@@ -1,26 +1,55 @@
-import { createClientFromRequest, getAccessToken } from "@base44/sdk";
+import { createClientFromRequest } from "@base44/sdk";
 import { createMiddleware } from "@tanstack/react-start";
-import { getRequest, setResponseStatus } from "@tanstack/react-start/server";
+import {
+  getCookie,
+  getRequest,
+  setCookie,
+  setResponseStatus,
+} from "@tanstack/react-start/server";
 
-// Both middlewares hand handlers the same lazy `context.getBase44()`: a
-// function, not the client, because the client needs the platform headers and
-// a handler that never touches Base44 must still answer without them. The
-// platform sets those headers on every request that reaches the server; a
-// visitor's Authorization header makes the client act as that visitor.
+const VISITOR_COOKIE = "__Host-triage-visitor";
+const VISITOR_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: true,
+  sameSite: "lax",
+  path: "/",
+  maxAge: 60 * 60 * 24 * 365,
+};
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function getVisitorId() {
+  const existing = getCookie(VISITOR_COOKIE);
+  if (existing && UUID_PATTERN.test(existing)) return existing;
+
+  const visitorId = crypto.randomUUID();
+  setCookie(VISITOR_COOKIE, visitorId, VISITOR_COOKIE_OPTIONS);
+  return visitorId;
+}
+
+// The platform headers are only needed if a handler calls Base44, so the client
+// stays lazy. A random HttpOnly cookie gives each browser an isolated workspace.
 const withGetBase44 = (next, request = getRequest()) => {
+  const visitorId = getVisitorId();
   let client;
-  return next({ context: { getBase44: () => (client ??= createClientFromRequest(request)) } });
+  const getBase44 = () => {
+    if (client) return client;
+    const base44 = createClientFromRequest(request);
+    client = new Proxy(base44, {
+      get(target, prop) {
+        if (prop === "authenticatedOwnerId") return `anonymous:${visitorId}`;
+        const value = target[prop];
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    return client;
+  };
+  return next({ context: { getBase44, visitorId } });
 };
 
-// Applied to every server function by src/start.js: sends the visitor's Base44
-// access token with the call so `context.getBase44()` acts as the visitor (entity
-// access rules apply). Anonymous visitors send nothing and get an anonymous client.
-export const authMiddleware = createMiddleware({ type: "function" })
-  .client(async ({ next }) => {
-    const token = typeof window === "undefined" ? null : getAccessToken();
-    return next({ headers: token ? { Authorization: `Bearer ${token}` } : {} });
-  })
-  .server(({ next }) => withGetBase44(next));
+// Server functions carry the visitor cookie so records are scoped to this browser.
+export const authMiddleware = createMiddleware({ type: "function" }).server(({ next }) =>
+  withGetBase44(next),
+);
 
 // Applied to every request by src/start.js, so a server route handler
 // (`server.handlers`) receives the same `context.getBase44()` as a server function.

@@ -1,5 +1,5 @@
 import { createCsrfMiddleware, createStart } from "@tanstack/react-start";
-import { authMiddleware, base44RequestMiddleware, requireUser } from "@/lib/auth-middleware";
+import { authMiddleware, base44RequestMiddleware } from "@/lib/auth-middleware";
 import { errorCaptureFunctionMiddleware, errorCaptureRequestMiddleware } from "@/lib/error-capture";
 
 const csrfMiddleware = createCsrfMiddleware({
@@ -10,5 +10,5 @@ const csrfMiddleware = createCsrfMiddleware({
 // Error capture goes first, so it sees what the other middlewares and the handlers throw.
 export const startInstance = createStart(() => ({
   requestMiddleware: [errorCaptureRequestMiddleware, csrfMiddleware, base44RequestMiddleware],
-  functionMiddleware: [errorCaptureFunctionMiddleware, authMiddleware, requireUser],
+  functionMiddleware: [errorCaptureFunctionMiddleware, authMiddleware],
 }));

@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { receivedLabel } from "@/lib/format-date";
+import ImportanceBadge from "@/components/inbox/ImportanceBadge";
 import MailExpandedPanel from "@/components/inbox/MailExpandedPanel";
 
 const DOTS = {
@@ -22,10 +23,15 @@ export default function InboxRow({
   folders,
   open,
   busy,
+  selectable = true,
+  selected,
+  onSelect,
   onToggle,
   onMove,
+  onArchive,
   onDelete,
   onHandled,
+  onReadState,
   onOpenDetail,
   onReply,
 }) {
@@ -35,23 +41,30 @@ export default function InboxRow({
 
   return (
     <li id={`mail-${mail.id}`} className={cn("border-b border-border/60", open && "bg-card")}>
-      <div
-        role="button"
-        tabIndex={0}
-        aria-expanded={open}
-        onClick={onToggle}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            onToggle();
-          }
-        }}
-        className="flex cursor-pointer items-start gap-4 py-4 pr-1 outline-none focus-visible:ring-1 focus-visible:ring-ring"
-      >
-        <span className={cn("mt-2 h-1.5 w-1.5 shrink-0 rounded-full", DOTS[bucket])} />
-        <div className="min-w-0 flex-1">
+      <div className="flex items-start gap-3">
+        {selectable ? (
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={onSelect}
+            onClick={(event) => event.stopPropagation()}
+            aria-label={`Select email from ${mail.from_name || mail.from_email || "unknown sender"}`}
+            className="mt-5 h-3.5 w-3.5 shrink-0 cursor-pointer accent-[#3F5B4A]"
+          />
+        ) : null}
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={onToggle}
+          className="flex min-w-0 flex-1 cursor-pointer items-start gap-4 py-4 pr-1 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          <span className={cn("mt-2 h-1.5 w-1.5 shrink-0 rounded-full", DOTS[bucket])} />
+          <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-3">
-            <p className="truncate text-sm font-medium">{mail.from_name || mail.from_email}</p>
+            <p className={cn("truncate text-sm", mail.is_read ? "font-medium" : "font-semibold")}>
+              {mail.from_name || mail.from_email}
+              {!mail.is_read ? <span className="sr-only">, unread</span> : null}
+            </p>
             <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">
               {receivedLabel(mail.received_at)}
             </span>
@@ -69,18 +82,17 @@ export default function InboxRow({
             >
               {bucket === "pinned" ? "Opened from Today" : sorted ? `Sorted to ${folder}` : "Not sorted"}
             </span>
-            {mail.reason ? (
-              <span className="truncate text-[11px] text-muted-foreground/80">{mail.reason}</span>
-            ) : null}
+            {mail.importance === "high" ? <ImportanceBadge /> : null}
           </div>
-        </div>
-        <ChevronDown
-          className={cn(
-            "mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200",
-            open && "rotate-180"
-          )}
-          strokeWidth={1.75}
-        />
+          </div>
+          <ChevronDown
+            className={cn(
+              "mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200",
+              open && "rotate-180"
+            )}
+            strokeWidth={1.75}
+          />
+        </button>
       </div>
 
       {open ? (
@@ -90,8 +102,10 @@ export default function InboxRow({
           busy={busy}
           className="mb-5 ml-[22px] mr-1"
           onMove={onMove}
+          onArchive={onArchive}
           onDelete={onDelete}
           onHandled={onHandled}
+          onReadState={onReadState}
           onOpenDetail={onOpenDetail}
           onReply={onReply}
         />

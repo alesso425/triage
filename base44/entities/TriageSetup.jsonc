@@ -48,9 +48,41 @@
       "default": "21:00",
       "description": "Local time of the Bedtime Triage, 24-hour HH:MM between 18:00 and 23:55."
     },
+    "suppress_empty_reminders": {
+      "type": "boolean",
+      "default": false,
+      "description": "Skip scheduled push reminders when no messages need a reply or tracking."
+    },
+    "timezone": {
+      "type": "string",
+      "description": "IANA timezone used for this visitor's reminder times."
+    },
+    "sync_claim_id": {
+      "type": "string",
+      "description": "Lease ID for a mailbox sync currently running for this visitor."
+    },
+    "sync_claim_until": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Time after which an abandoned mailbox sync lease can be reclaimed."
+    },
+    "last_sync_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the most recent mailbox sync completed."
+    },
+    "last_sync_error": {
+      "type": "string",
+      "description": "Most recent mailbox sync failure summary, if any."
+    },
     "bedtime_last_run": {
       "type": "string",
       "description": "Local date (YYYY-MM-DD) the Bedtime Triage last ran."
+    },
+    "dismissed_rule_suggestions": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Suggestion IDs dismissed by this visitor."
     }
   },
   "required": [

@@ -1,30 +1,28 @@
-import { cn } from "@/lib/utils";
+import { Link } from "@tanstack/react-router";
 
-// A single quiet line of figures: the same totals as the old strip, without
-// taking over the top of the page.
 export default function StatBanner({ stats }) {
   const items = [
-    { label: "Need reply", value: stats.replies },
-    { label: "Tracking", value: stats.tracked },
-    { label: "Filed", value: stats.filed },
-    { label: "Total", value: stats.total },
+    { label: "Need reply", value: stats.replies, search: { segment: "reply", quickFilter: "all" } },
+    { label: "Important", value: stats.tracked, to: "/", hash: "tracked" },
+    { label: "Unread", value: stats.unread, search: { segment: "all", quickFilter: "unread" } },
+    { label: "Unsorted", value: stats.unsorted, search: { segment: "unsorted", quickFilter: "all" } },
   ];
 
   return (
-    <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-border/70 bg-card px-5 py-3">
-      {items.map((item, index) => (
-        <div
+    <div className="mt-8 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {items.map((item) => (
+        <Link
           key={item.label}
-          className={cn(
-            "flex items-baseline gap-2",
-            index > 0 && "sm:border-l sm:border-border/60 sm:pl-5"
-          )}
+          to={item.to || "/inbox"}
+          search={item.search}
+          hash={item.hash}
+          className="flex items-baseline gap-2 rounded-xl border border-border/70 bg-card px-4 py-3 transition-colors hover:border-foreground/30"
         >
           <span className="font-display text-[22px] leading-none tracking-tight">{item.value}</span>
           <span className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
             {item.label}
           </span>
-        </div>
+        </Link>
       ))}
     </div>
   );

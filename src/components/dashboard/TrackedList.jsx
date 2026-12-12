@@ -1,10 +1,11 @@
 import { X } from "lucide-react";
 import FolderChip from "@/components/mail/FolderChip";
+import ImportanceBadge from "@/components/inbox/ImportanceBadge";
 import { receivedLabel } from "@/lib/format-date";
 
 export default function TrackedList({ items, busyId, onOpen, onDismiss }) {
   return (
-    <section>
+    <section id="tracked">
       <h2 className="font-display text-[26px] leading-none">Worth tracking</h2>
       <p className="mt-2 text-[13px] text-muted-foreground">
         Important, but no reply needed yet. Open one to work on it in your inbox.
@@ -32,10 +33,7 @@ export default function TrackedList({ items, busyId, onOpen, onDismiss }) {
               </div>
               <p className="mt-1 truncate text-[13px] text-foreground/85">{mail.subject}</p>
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 truncate text-[11px] text-[#8A6A2F]">
-                  <span className="h-1 w-1 shrink-0 rounded-full bg-[#8A6A2F]" />
-                  {mail.reason || mail.summary}
-                </span>
+                <ImportanceBadge />
                 <span className="ml-auto shrink-0">
                   <FolderChip name={mail.folder} />
                 </span>

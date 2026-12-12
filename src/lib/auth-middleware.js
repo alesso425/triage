@@ -17,6 +17,17 @@ const VISITOR_COOKIE_OPTIONS = {
 };
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+function withLocalBase44Headers(request) {
+  const appId = import.meta.env.DEV ? import.meta.env.VITE_BASE44_APP_ID : null;
+  const apiUrl = import.meta.env.DEV ? import.meta.env.VITE_BASE44_APP_BASE_URL : null;
+  if (!appId || !apiUrl) return request;
+
+  const headers = new Headers(request.headers);
+  headers.set("Base44-App-Id", appId);
+  headers.set("Base44-Api-Url", apiUrl);
+  return new Request(request, { headers });
+}
+
 function getVisitorId() {
   const existing = getCookie(VISITOR_COOKIE);
   if (existing && UUID_PATTERN.test(existing)) return existing;
@@ -33,7 +44,7 @@ const withGetBase44 = (next, request = getRequest()) => {
   let client;
   const getBase44 = () => {
     if (client) return client;
-    const base44 = createClientFromRequest(request);
+    const base44 = createClientFromRequest(withLocalBase44Headers(request));
     client = new Proxy(base44, {
       get(target, prop) {
         if (prop === "authenticatedOwnerId") return `anonymous:${visitorId}`;

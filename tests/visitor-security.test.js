@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { visitorClient } from "../src/lib/visitor.server.js";
+import {
+  visitorClient,
+  visitorClientForStoredId,
+} from "../src/lib/visitor.server.js";
 
 test("scopes record operations to the authenticated owner", async () => {
   const rows = [
@@ -36,6 +39,31 @@ test("rejects missing authenticated identity", () => {
   assert.throws(() => visitorClient({}), /Authenticated owner required/);
 });
 
+test("scheduled visitor clients remain scoped to the stored workspace identity", async () => {
+  let query;
+  const entity = {
+    filter: async (value) => {
+      query = value;
+      return { items: [] };
+    },
+  };
+  const client = visitorClientForStoredId(
+    { asServiceRole: { entities: { MailMessage: entity } } },
+    "user:anonymous:550e8400-e29b-41d4-a716-446655440000"
+  );
+  await client.asServiceRole.entities.MailMessage.filter({ source: "gmail" });
+  assert.deepEqual(query, {
+    $and: [
+      { source: "gmail" },
+      { visitor_id: "user:anonymous:550e8400-e29b-41d4-a716-446655440000" },
+    ],
+  });
+  assert.throws(
+    () => visitorClientForStoredId({}, "another-user"),
+    /valid stored visitor identity/
+  );
+});
+
 test("single-record updates recheck ownership at mutation time", async () => {
   let owner = "user:alice";
   const entity = {
@@ -58,7 +86,21 @@ test("ownership cannot be changed through update operators or dotted paths", asy
 });
 
 test("mail entity rules deny app users every direct operation", async () => {
-  for (const name of ["MailMessage", "MailFolder", "FolderRule", "MailTrash", "MailBackfill", "MailAccount", "MailCredential", "MailOAuthToken", "TriageSetup"]) {
+  const mailEntities = [
+    "MailMessage",
+    "MailFolder",
+    "FolderRule",
+    "MailTrash",
+    "MailDraft",
+    "MailBackfill",
+    "MailAccount",
+    "MailCredential",
+    "MailOAuthToken",
+    "TriageSetup",
+    "PushSubscription",
+    "MailWebhookSubscription",
+  ];
+  for (const name of mailEntities) {
     const schema = JSON.parse(await readFile(new URL(`../base44/entities/${name}.jsonc`, import.meta.url), "utf8"));
     for (const operation of ["read", "create", "update", "delete"]) {
       assert.deepEqual(schema.rls[operation], { user_condition: { collaborator_role: "editor" } }, `${name}.${operation}`);

@@ -17,14 +17,14 @@
           },
           "then": "end",
           "x-base44": {
-            "title": "Re-read folders, sync inbox, send Your Daily Triage",
-            "description": "Same pass as the Automation tab"
+            "title": "Sync mailboxes, apply rules, send daytime reminders",
+            "description": "Processes connected workspaces and reports mailbox or delivery failures."
           }
         }
       }
     ]
   },
-  "description": "Checks in every five minutes through the morning and, at the saved time, re-reads the folders and rules of each linked mailbox, syncs the inbox connection, and sends the \u201cYour Daily Triage\u201d alert.",
+  "description": "Every ten minutes, syncs each connected workspace, applies mailbox rules to new and unclassified inbox messages, and sends daytime reminders when due.",
   "name": "Daily Inbox Sync",
   "trigger": {
     "condition": null,
@@ -32,9 +32,9 @@
       "trigger_type": "scheduled",
       "events": [],
       "schedule_mode": "recurring",
-      "cron_expression": "*/5 4-12 * * *",
+      "cron_expression": "*/10 * * * *",
       "one_time_date": null,
-      "timezone": "America/New_York",
+      "timezone": "UTC",
       "interval_value": null,
       "interval_unit": null,
       "interval_anchor": null,

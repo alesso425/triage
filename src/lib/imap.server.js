@@ -79,12 +79,21 @@ export function createClient(socket, io) {
     }
   };
 
-  const command = async (text) => {
+  const command = async (text, literal) => {
     const tag = `A${++counter}`;
-    socket.write(`${tag} ${text}\r\n`);
+    const literalBytes =
+      literal === undefined ? null : new TextEncoder().encode(String(literal));
+    socket.write(
+      `${tag} ${text}${literalBytes ? ` {${literalBytes.byteLength}}` : ""}\r\n`
+    );
     const responses = [];
     for (;;) {
       const line = await readLogicalLine();
+      if (literalBytes && line.text.startsWith("+")) {
+        socket.write(Buffer.from(literalBytes));
+        socket.write("\r\n");
+        continue;
+      }
       if (line.text.startsWith(`${tag} `)) {
         if (!/ OK/i.test(line.text.slice(tag.length))) {
           throw new Error(
@@ -94,6 +103,7 @@ export function createClient(socket, io) {
               .trim()
           );
         }
+        responses.push(line);
         return responses;
       }
       responses.push(line);
@@ -266,6 +276,19 @@ export async function imapInboxOn(client, limit = 30) {
   return responses.map(parseFetchResponse).filter(Boolean);
 }
 
+export async function imapInboxSearchOn(client, query, limit = 50) {
+  const phrase = String(query || "").replace(/[\r\n]+/g, " ").trim();
+  if (!phrase) return [];
+  await client.command('SELECT "INBOX"');
+  const found = await client.command(`UID SEARCH TEXT ${quote(phrase)}`);
+  const uids = uidsFrom(found).slice(-limit);
+  if (!uids.length) return [];
+  const responses = await client.command(
+    `UID FETCH ${uids.join(",")} (UID FLAGS INTERNALDATE BODY.PEEK[HEADER.FIELDS (SUBJECT FROM DATE MESSAGE-ID)])`
+  );
+  return responses.map(parseFetchResponse).filter(Boolean);
+}
+
 export async function fetchImapInboxMessages(config, limit = 30) {
   return withImap(config, (client) => imapInboxOn(client, limit));
 }
@@ -337,26 +360,108 @@ export async function ensureImapFolderOn(client, name, known) {
   );
   if (existing) return existing.id;
 
-  await client.command(`CREATE ${quote(name)}`).catch(() => null);
+  let createError = null;
+  try {
+    await client.command(`CREATE ${quote(name)}`);
+  } catch (error) {
+    createError = error;
+  }
   const match = (await imapFoldersOn(client)).find(
     (folder) => folder.name.toLowerCase() === name.toLowerCase()
   );
-  return match?.path || name;
+  if (match) return match.path;
+  if (createError) throw createError;
+  return name;
 }
 
 export async function ensureImapFolder(config, name, known) {
   return withImap(config, (client) => ensureImapFolderOn(client, name, known));
 }
 
-export async function moveImapMessageOn(client, uid, targetPath) {
-  await client.command('SELECT "INBOX"');
-  await client.command(`UID COPY ${uid} ${quote(targetPath)}`);
-  await client.command(`UID STORE ${uid} +FLAGS (\\Deleted)`);
+export async function deleteImapDraftOn(client, folderPath, messageId) {
+  if (!messageId) return;
+  await client.command(`SELECT ${quote(folderPath)}`);
+  const found = await client.command(
+    `UID SEARCH HEADER Message-ID ${quote(`<${messageId}>`)}`
+  );
+  const uids = uidsFrom(found).filter((uid) => /^\d+$/.test(uid));
+  if (!uids.length) return;
+  await client.command(`UID STORE ${uids.join(",")} +FLAGS (\\Deleted)`);
   await client.command("EXPUNGE");
 }
 
-export async function moveImapMessage(config, uid, targetPath) {
-  return withImap(config, (client) => moveImapMessageOn(client, uid, targetPath));
+export async function saveImapDraftOn(
+  client,
+  raw,
+  messageId,
+  previousId = "",
+  previousFolder = ""
+) {
+  const folders = await imapFoldersOn(client);
+  const draftFolder =
+    folders.find((folder) => folder.flags.includes("\\drafts")) ||
+    folders.find((folder) => folder.name.toLowerCase() === "drafts");
+  const path = draftFolder?.path || (await ensureImapFolderOn(client, "Drafts", folders));
+  await client.command(`APPEND ${quote(path)} (\\Draft)`, raw);
+
+  if (previousId) {
+    const priorFolder = folders.some((folder) => folder.path === previousFolder)
+      ? previousFolder
+      : path;
+    try {
+      await deleteImapDraftOn(client, priorFolder, previousId);
+    } catch (error) {
+      try {
+        await deleteImapDraftOn(client, path, messageId);
+      } catch (cleanupError) {
+        throw new Error(
+          `${error.message} The replacement draft could not be removed: ${cleanupError.message}`
+        );
+      }
+      throw error;
+    }
+  }
+
+  return { provider_id: messageId, provider_folder: path };
+}
+
+export async function moveImapMessageOn(client, uid, targetPath, messageId = "") {
+  await client.command('SELECT "INBOX"');
+  const copied = await client.command(`UID COPY ${uid} ${quote(targetPath)}`);
+  const copyUid = copied
+    .map((item) => item.text)
+    .map((text) => text.match(/\[COPYUID \d+ \d+ (\d+)\]/i)?.[1])
+    .find(Boolean);
+  await client.command(`UID STORE ${uid} +FLAGS (\\Deleted)`);
+  await client.command("EXPUNGE");
+  if (copyUid) return copyUid;
+  if (!messageId) return "";
+  await client.command(`SELECT ${quote(targetPath)}`);
+  const found = await client.command(
+    `UID SEARCH HEADER Message-ID ${quote(`<${messageId}>`)}`
+  );
+  return uidsFrom(found).at(-1) || "";
+}
+
+export async function setImapMessageReadStateOn(client, folderPath, uid, messageId, isRead) {
+  await client.command(`SELECT ${quote(folderPath || "INBOX")}`);
+  let targetUid = String(uid || "");
+  if (messageId) {
+    const found = await client.command(
+      `UID SEARCH HEADER Message-ID ${quote(`<${messageId}>`)}`
+    );
+    targetUid = uidsFrom(found)[0] || "";
+  }
+  if (!/^\d+$/.test(targetUid)) {
+    throw new Error("The mailbox message identifier is invalid.");
+  }
+  await client.command(`UID STORE ${targetUid} ${isRead ? "+" : "-"}FLAGS (\\Seen)`);
+}
+
+export async function moveImapMessage(config, uid, targetPath, messageId = "") {
+  return withImap(config, (client) =>
+    moveImapMessageOn(client, uid, targetPath, messageId)
+  );
 }
 
 // Deleted mail goes into the mailbox's own Trash folder rather than being
@@ -371,17 +476,24 @@ export async function trashImapMessage(config, uid) {
 }
 
 export async function restoreImapMessage(config, folderPath, messageId) {
-  if (!messageId) return;
-  await withImap(config, async (client) => {
+  if (!messageId) throw new Error("The deleted message has no Message-ID for restore.");
+  return withImap(config, async (client) => {
     await client.command(`SELECT ${quote(folderPath)}`);
     const found = await client.command(
       `UID SEARCH HEADER Message-ID ${quote(`<${messageId}>`)}`
     );
     const uid = uidsFrom(found)[0];
-    if (!uid) return;
+    if (!uid) throw new Error("Couldn’t find the message in the mailbox’s Trash.");
     await client.command(`UID COPY ${uid} "INBOX"`);
     await client.command(`UID STORE ${uid} +FLAGS (\\Deleted)`);
     await client.command("EXPUNGE");
+    await client.command('SELECT "INBOX"');
+    const restored = await client.command(
+      `UID SEARCH HEADER Message-ID ${quote(`<${messageId}>`)}`
+    );
+    const restoredUid = uidsFrom(restored)[0];
+    if (!restoredUid) throw new Error("The mailbox restored the message but it couldn’t be located in Inbox.");
+    return restoredUid;
   });
 }
 

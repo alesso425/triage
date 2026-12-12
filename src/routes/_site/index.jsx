@@ -1,23 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { format } from "date-fns";
-import { Plus } from "lucide-react";
+import { FileText, Inbox, Loader2, Plus, RefreshCw } from "lucide-react";
 import StatBanner from "@/components/dashboard/StatBanner";
 import ReplyQueue from "@/components/dashboard/ReplyQueue";
 import TrackedList from "@/components/dashboard/TrackedList";
 import FolderGlance from "@/components/dashboard/FolderGlance";
 import ConnectPrompt from "@/components/dashboard/ConnectPrompt";
 import SetupPrompt from "@/components/dashboard/SetupPrompt";
+import RuleSuggestions from "@/components/dashboard/RuleSuggestions";
 import ComposeDialog from "@/components/inbox/ComposeDialog";
+import DraftsDialog from "@/components/inbox/DraftsDialog";
 import MessageDialog from "@/components/inbox/MessageDialog";
 import ReplyDialog from "@/components/inbox/ReplyDialog";
-import {
-  deleteMessage,
-  dismissTracking,
-  fileMessage,
-  getDashboard,
-  markHandled,
-} from "@/lib/server-fns";
+import { deleteMessage, dismissTracking, fileMessage, getDashboard, markHandled, setReadState, syncInbox } from "@/lib/server-fns";
+
 
 export const Route = createFileRoute("/_site/")({
   component: TodayPage,
@@ -32,7 +29,10 @@ const EMPTY = {
   tracked: [],
   folders: [],
   folderOptions: [],
-  stats: { replies: 0, tracked: 0, filed: 0, total: 0 },
+  suggestions: [],
+  nativeRulesSupported: true,
+  stats: { replies: 0, tracked: 0, unread: 0, unsorted: 0, drafts: 0, filed: 0, total: 0 },
+  sync: { lastSyncAt: "", error: "", timezone: "America/New_York" },
 };
 
 function TodayPage() {
@@ -44,20 +44,57 @@ function TodayPage() {
   const [replyMail, setReplyMail] = useState(null);
   const [composing, setComposing] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [syncError, setSyncError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [syncing, setSyncing] = useState(false);
+  const [draftsOpen, setDraftsOpen] = useState(false);
+  const [draftsRefreshKey, setDraftsRefreshKey] = useState(0);
+  const [composeDraft, setComposeDraft] = useState(null);
+  const [replyDraft, setReplyDraft] = useState(null);
   const today = useMemo(() => new Date(), []);
 
   // One retry: a preview reload or a brief provider hiccup shouldn't leave the
   // page looking as though the mailbox were disconnected.
-  const load = useCallback(async () => {
+  const load = useCallback(async (refreshInbox = false) => {
+    if (refreshInbox) setSyncing(true);
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
-        const data = await getDashboard();
+        let data = await getDashboard();
         if (data.setupComplete === false) {
+          if (refreshInbox) setSyncing(false);
           navigate({ to: "/setup", replace: true });
           return;
         }
+        if (refreshInbox && data.connected) {
+          try {
+            const result = await syncInbox();
+            if (result.errors?.length) {
+              setSyncError(
+                result.errors
+                  .map((item) => {
+                    if (item.failedMoves?.length) {
+                      return `${item.source}: ${item.failedMoves
+                        .map(
+                          (failure) =>
+                            `${failure.subject} → ${failure.target_folder || "Inbox"}: ${failure.error}`
+                        )
+                        .join("; ")}`;
+                    }
+                    return `${item.source || "Mailbox sync"}: ${item.error || "failed."}`;
+                  })
+                  .join(" · ")
+              );
+            } else {
+              setSyncError("");
+            }
+            data = await getDashboard();
+          } catch (problem) {
+            setSyncError(problem?.message || "Mailbox sync failed.");
+          }
+        }
         setLoadError(false);
         setState({ loading: false, ...data });
+        if (refreshInbox) setSyncing(false);
         return;
       } catch {
         await new Promise((resolve) => setTimeout(resolve, 700));
@@ -65,18 +102,22 @@ function TodayPage() {
     }
     setState((prev) => ({ ...prev, loading: false }));
     setLoadError(true);
+    if (refreshInbox) setSyncing(false);
   }, [navigate]);
 
   useEffect(() => {
-    load();
+    load(true);
   }, [load]);
 
   const move = async (mail, folder) => {
     setBusyId(mail.id);
+    setActionError("");
     try {
       await fileMessage({ data: { id: mail.id, folder } });
       await load();
       setOpenId(null);
+    } catch (problem) {
+      setActionError(problem?.message || "Couldn’t move this email.");
     } finally {
       setBusyId(null);
     }
@@ -84,10 +125,13 @@ function TodayPage() {
 
   const handled = async (mail) => {
     setBusyId(mail.id);
+    setActionError("");
     try {
       await markHandled({ data: { id: mail.id } });
       await load();
       setOpenId(null);
+    } catch (problem) {
+      setActionError(problem?.message || "Couldn’t update this email.");
     } finally {
       setBusyId(null);
     }
@@ -95,10 +139,13 @@ function TodayPage() {
 
   const remove = async (mail) => {
     setBusyId(mail.id);
+    setActionError("");
     try {
       await deleteMessage({ data: { id: mail.id } });
       await load();
       setOpenId(null);
+    } catch (problem) {
+      setActionError(problem?.message || "Couldn’t delete this email.");
     } finally {
       setBusyId(null);
     }
@@ -114,7 +161,54 @@ function TodayPage() {
     }
   };
 
-  const { replies, tracked, folders, folderOptions, stats, connected, loading, mailbox } = state;
+  const updateReadState = async (mail) => {
+    setBusyId(mail.id);
+    setActionError("");
+    try {
+      await setReadState({ data: { id: mail.id, is_read: !mail.is_read } });
+      await load();
+    } catch (problem) {
+      setActionError(problem?.message || "Couldn’t update the read state.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const resumeDraft = (draft) => {
+    setDraftsOpen(false);
+    if (draft.draft_type === "compose") {
+      setComposeDraft(draft);
+      setComposing(true);
+    } else if (draft.replyMail) {
+      setReplyDraft(draft);
+      setReplyMail(draft.replyMail);
+    }
+  };
+
+  const onDraftSaved = () => {
+    setDraftsRefreshKey((value) => value + 1);
+    load();
+  };
+
+  const onMessageSent = async (result) => {
+    if (result?.draft_cleanup_error) {
+      setActionError(`Message sent, but ${result.draft_cleanup_error}`);
+    }
+    await load();
+  };
+
+  const {
+    replies,
+    tracked,
+    folders,
+    folderOptions,
+    suggestions,
+    nativeRulesSupported,
+    stats,
+    connected,
+    loading,
+    mailbox,
+  } = state;
   const isEmpty = stats.total === 0;
 
   return (
@@ -142,13 +236,79 @@ function TodayPage() {
         {loadError
           ? "Your mailbox is still linked — Triage just couldn’t read it this time."
           : connected
-            ? `${stats.replies} messages want an answer, ${stats.tracked} need watching. Everything else is already in its folder.`
+            ? `${stats.replies} need a reply · ${stats.tracked} important to track.`
             : `Link ${mailbox.label} and Triage will read your inbox, decide what needs you and file the rest.`}
       </p>
       {!loadError && !connected && !loading ? <ConnectPrompt label={mailbox.label} /> : null}
       {state.missingAccounts?.length ? <SetupPrompt accounts={state.missingAccounts} /> : null}
+      {syncError || state.sync?.error ? (
+        <p role="alert" className="mt-4 text-xs text-destructive">
+          Mailbox sync issue: {syncError || state.sync.error}. Showing the most recently saved inbox.
+        </p>
+      ) : null}
+      {actionError ? (
+        <p role="alert" className="mt-3 text-xs text-destructive">
+          {actionError}
+        </p>
+      ) : null}
 
-      <StatBanner stats={stats} />
+      {connected ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-[11px]">
+          <p role="status" className={state.sync?.error ? "text-destructive" : "text-muted-foreground"}>
+            {syncing
+              ? "Checking your mailbox…"
+              : state.sync?.lastSyncAt
+                ? `Last synced ${new Date(state.sync.lastSyncAt).toLocaleTimeString("en-US", {
+                    hour: "numeric",
+                    minute: "2-digit",
+                      timeZone: state.sync.timezone || "America/New_York",
+                  })}`
+                : "Mailbox hasn’t synced yet"}
+          </p>
+          <button
+            type="button"
+            onClick={() => load(true)}
+            disabled={syncing || loading}
+            className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+          >
+            {syncing ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
+            )}
+            Sync now
+          </button>
+        </div>
+      ) : null}
+
+      {connected ? <StatBanner stats={stats} /> : null}
+
+      {connected ? (
+        <>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                navigate({ to: "/inbox", search: { segment: "all", quickFilter: "all" } })
+              }
+              className="inline-flex h-9 items-center gap-2 rounded-full border border-border/70 bg-card px-3 text-[11px] transition-colors hover:border-foreground/30"
+            >
+              <Inbox className="h-3.5 w-3.5" />
+              Open inbox
+            </button>
+            {stats.drafts > 0 ? (
+              <button
+                type="button"
+                onClick={() => setDraftsOpen(true)}
+                className="inline-flex h-9 items-center gap-2 rounded-full border border-border/70 bg-card px-3 text-[11px] transition-colors hover:border-foreground/30"
+              >
+                <FileText className="h-3.5 w-3.5" />
+                Continue draft{stats.drafts === 1 ? "" : "s"} · {stats.drafts}
+              </button>
+            ) : null}
+          </div>
+        </>
+      ) : null}
 
       {loadError ? (
         <div className="mt-10 rounded-2xl border border-dashed border-border px-6 py-14 text-center">
@@ -158,7 +318,7 @@ function TodayPage() {
           </p>
           <button
             type="button"
-            onClick={load}
+            onClick={() => load(true)}
             className="mt-5 inline-flex items-center gap-2 rounded-full bg-foreground px-4 py-2 text-xs text-background transition-opacity hover:opacity-85"
           >
             Try again
@@ -193,6 +353,7 @@ function TodayPage() {
               onMove={move}
               onDelete={remove}
               onHandled={handled}
+              onReadState={updateReadState}
               onOpenDetail={setDetailMail}
               onReply={setReplyMail}
             />
@@ -202,7 +363,12 @@ function TodayPage() {
             <TrackedList
               items={tracked}
               busyId={busyId}
-              onOpen={(mail) => navigate({ to: "/inbox", search: { mail: mail.id } })}
+              onOpen={(mail) =>
+                navigate({
+                  to: "/inbox",
+                  search: { mail: mail.id, segment: "all", quickFilter: "all" },
+                })
+              }
               onDismiss={dismiss}
             />
             <FolderGlance folders={folders} />
@@ -210,11 +376,43 @@ function TodayPage() {
         </div>
       )}
 
+      {connected ? (
+        <RuleSuggestions
+          suggestions={suggestions}
+          supported={nativeRulesSupported}
+          onChanged={load}
+        />
+      ) : null}
+
       <MessageDialog mail={detailMail} onClose={() => setDetailMail(null)} />
 
-      <ReplyDialog mail={replyMail} onClose={() => setReplyMail(null)} onSent={load} />
+      <ReplyDialog
+        mail={replyMail}
+        draft={replyDraft}
+        onClose={() => {
+          setReplyMail(null);
+          setReplyDraft(null);
+        }}
+        onSent={onMessageSent}
+        onDraftSaved={onDraftSaved}
+      />
 
-      <ComposeDialog open={composing} onClose={() => setComposing(false)} />
+      <ComposeDialog
+        open={composing}
+        draft={composeDraft}
+        onClose={() => {
+          setComposing(false);
+          setComposeDraft(null);
+        }}
+        onSent={onMessageSent}
+        onDraftSaved={onDraftSaved}
+      />
+      <DraftsDialog
+        open={draftsOpen}
+        onClose={() => setDraftsOpen(false)}
+        onResume={resumeDraft}
+        refreshKey={draftsRefreshKey}
+      />
     </div>
   );
 }

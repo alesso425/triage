@@ -1,8 +1,21 @@
-import { gmailRequest } from "@/lib/gmail.server";
-import { graphRequest } from "@/lib/outlook.server";
+import {
+  deleteGmailDraft,
+  gmailRequest,
+  saveGmailDraft,
+} from "@/lib/gmail.server";
+import {
+  deleteOutlookDraft,
+  graphRequest,
+  saveOutlookDraft,
+} from "@/lib/outlook.server";
 import { sendSmtpMessage } from "@/lib/smtp.server";
 import { fetchMessageDetail } from "@/lib/message-detail.server";
 import { simplifiedThread } from "@/lib/mail-text";
+import {
+  deleteImapDraftOn,
+  saveImapDraftOn,
+  withImap,
+} from "@/lib/imap.server";
 
 const TYPES = {
   pdf: "application/pdf",
@@ -62,6 +75,7 @@ function escapeHtml(value) {
 
 function splitAddresses(value) {
   return String(value || "")
+    .replace(/[\r\n]+/g, " ")
     .split(/[,;]/)
     .map((part) => part.trim())
     .filter(Boolean)
@@ -77,6 +91,11 @@ function emailOf(address) {
 function replySubject(subject) {
   const text = String(subject || "").trim() || "(no subject)";
   return /^re:/i.test(text) ? text : `Re: ${text}`;
+}
+
+function messageIdFor(message) {
+  const domain = String(message.from || "").split("@")[1] || "triage.local";
+  return `<${randomToken()}@${domain}>`;
 }
 
 // The reply as the recipient reads it: what the user typed, then a shortened
@@ -125,12 +144,12 @@ function buildMime(message) {
 
   const headers = [
     `From: ${message.from}`,
-    `To: ${message.to.join(", ")}`,
+    message.to.length ? `To: ${message.to.join(", ")}` : "",
     message.cc.length ? `Cc: ${message.cc.join(", ")}` : "",
     message.bcc.length ? `Bcc: ${message.bcc.join(", ")}` : "",
     `Subject: ${encodeHeader(message.subject)}`,
     `Date: ${new Date().toUTCString()}`,
-    `Message-ID: <${randomToken()}@${domain}>`,
+    `Message-ID: ${message.messageId || `<${randomToken()}@${domain}>`}`,
     message.inReplyTo ? `In-Reply-To: ${message.inReplyTo}` : "",
     message.references ? `References: ${message.references}` : "",
     "MIME-Version: 1.0",
@@ -187,15 +206,12 @@ async function readUploadedFile(base44, item) {
   };
 }
 
-async function sendWithGmail(entry, record, message) {
+async function sendWithGmail(entry, message) {
   const token = entry.connection.accessToken;
-  const id = String(record.external_id || "").replace(/^gmail:/, "");
-  const original = await gmailRequest(token, `/messages/${id}?format=minimal`).catch(() => null);
-
   const payload = {
     raw: base64OfText(buildMime(message)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
   };
-  if (original?.threadId) payload.threadId = original.threadId;
+  if (message.threadId) payload.threadId = message.threadId;
 
   await gmailRequest(token, "/messages/send", {
     method: "POST",
@@ -263,8 +279,7 @@ async function sendWithImap(entry, message) {
   });
 }
 
-// Sends the reply through whichever provider holds the message.
-export async function deliverReply(base44, entry, record, input) {
+async function composeReplyMessage(base44, entry, record, input) {
   const detail = await fetchMessageDetail(entry, record);
   const attachments = [];
   for (const item of input.attachments ?? []) {
@@ -288,14 +303,29 @@ export async function deliverReply(base44, entry, record, input) {
     inReplyTo: record.message_id ? `<${record.message_id}>` : "",
     references: record.message_id ? `<${record.message_id}>` : "",
     attachments,
+    messageId: messageIdFor({ from: entry.account?.email || record.account_email || "" }),
     ...buildBodies(input.body, detail, dateLabel),
   };
 
-  if (entry.provider === "gmail") await sendWithGmail(entry, record, message);
+  if (entry.provider === "gmail") {
+    const id = String(record.external_id || "").replace(/^gmail:/, "");
+    const original = await gmailRequest(
+      entry.connection.accessToken,
+      `/messages/${id}?format=minimal`
+    ).catch(() => null);
+    message.threadId = original?.threadId || "";
+  }
+  return message;
+}
+
+// Sends the reply through whichever provider holds the message.
+export async function deliverReply(base44, entry, record, input) {
+  const message = await composeReplyMessage(base44, entry, record, input);
+  if (entry.provider === "gmail") await sendWithGmail(entry, message);
   else if (entry.provider === "outlook") await sendWithOutlook(entry, record, message);
   else await sendWithImap(entry, message);
 
-  return { sent: true, to: to[0], attachments: attachments.length };
+  return { sent: true, to: message.to[0], attachments: message.attachments.length };
 }
 
 async function sendNewWithGmail(entry, message) {
@@ -332,15 +362,14 @@ async function sendNewWithOutlook(entry, message) {
   });
 }
 
-// A brand-new message, sent from the mailbox the app is showing.
-export async function deliverNewMessage(base44, entry, input) {
+async function composeNewMessage(base44, entry, input, requireRecipient = false) {
   const attachments = [];
   for (const item of input.attachments ?? []) {
     attachments.push(await readUploadedFile(base44, item));
   }
 
   const to = splitAddresses(input.to);
-  if (!to.length) throw new Error("Add at least one recipient.");
+  if (requireRecipient && !to.length) throw new Error("Add at least one recipient.");
 
   const message = {
     from: entry.account?.email || "",
@@ -351,15 +380,93 @@ export async function deliverNewMessage(base44, entry, input) {
     inReplyTo: "",
     references: "",
     attachments,
+    messageId: messageIdFor({ from: entry.account?.email || "" }),
     html: `<div style="font-family:Helvetica,Arial,sans-serif;font-size:14px;line-height:1.6;color:#111111">${escapeHtml(
       input.body
     ).replace(/\n/g, "<br>")}</div>`,
     text: input.body,
   };
 
+  return message;
+}
+
+// A brand-new message, sent from the mailbox the app is showing.
+export async function deliverNewMessage(base44, entry, input) {
+  const message = await composeNewMessage(base44, entry, input, true);
   if (entry.provider === "gmail") await sendNewWithGmail(entry, message);
   else if (entry.provider === "outlook") await sendNewWithOutlook(entry, message);
   else await sendWithImap(entry, message);
 
-  return { sent: true, to: to[0], attachments: attachments.length };
+  return { sent: true, to: message.to[0], attachments: message.attachments.length };
+}
+
+export async function saveProviderDraft(base44, entry, record, input, previous = {}) {
+  const message =
+    input.draft_type === "reply"
+      ? await composeReplyMessage(base44, entry, record, input)
+      : await composeNewMessage(base44, entry, input);
+
+  if (entry.provider === "gmail") {
+    const raw = base64OfText(buildMime(message))
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/, "");
+    const draft = await saveGmailDraft(
+      entry.connection.accessToken,
+      raw,
+      previous.provider_id || "",
+      message.threadId || ""
+    );
+    if (!draft?.id) throw new Error("Gmail did not return a draft ID.");
+    return { provider_id: draft.id, provider_folder: "" };
+  }
+
+  if (entry.provider === "outlook") {
+    const providerId = await saveOutlookDraft(
+      entry.connection.accessToken,
+      previous.provider_id || "",
+      input.draft_type === "reply" ? record.external_id : "",
+      {
+        ...message,
+        toRecipients: message.to.map(toRecipient),
+        ccRecipients: message.cc.map(toRecipient),
+        bccRecipients: message.bcc.map(toRecipient),
+        attachments: message.attachments.map((file) => ({
+          ...file,
+          contentBytes: base64OfBytes(file.bytes),
+        })),
+      }
+    );
+    return { provider_id: providerId, provider_folder: "" };
+  }
+
+  const providerId = message.messageId.replace(/^<|>$/g, "");
+  return withImap(entry.config, (client) =>
+    saveImapDraftOn(
+      client,
+      buildMime(message),
+      providerId,
+      previous.provider_id || "",
+      previous.provider_folder || ""
+    )
+  );
+}
+
+export async function deleteProviderDraft(entry, draft) {
+  if (!draft.provider_id) return;
+  if (entry.provider === "gmail") {
+    await deleteGmailDraft(entry.connection.accessToken, draft.provider_id);
+    return;
+  }
+  if (entry.provider === "outlook") {
+    await deleteOutlookDraft(entry.connection.accessToken, draft.provider_id);
+    return;
+  }
+  await withImap(entry.config, (client) =>
+    deleteImapDraftOn(
+      client,
+      draft.provider_folder || "Drafts",
+      draft.provider_id
+    )
+  );
 }

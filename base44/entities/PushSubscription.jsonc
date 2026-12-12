@@ -1,0 +1,58 @@
+{
+  "name": "PushSubscription",
+  "type": "object",
+  "properties": {
+    "visitor_id": {
+      "type": "string",
+      "description": "The Triage visitor who owns this installed-device subscription."
+    },
+    "endpoint": {
+      "type": "string"
+    },
+    "p256dh": {
+      "type": "string"
+    },
+    "auth": {
+      "type": "string"
+    },
+    "enabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "mail_alerts_since": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Do not send this installation email alerts for earlier messages."
+    },
+    "morning_sent_date": {
+      "type": "string"
+    },
+    "bedtime_sent_date": {
+      "type": "string"
+    },
+    "morning_claim_date": {
+      "type": "string"
+    },
+    "morning_claim_id": {
+      "type": "string"
+    },
+    "bedtime_claim_date": {
+      "type": "string"
+    },
+    "bedtime_claim_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "visitor_id",
+    "endpoint",
+    "p256dh",
+    "auth"
+  ],
+  "rls": {
+    "read": { "user_condition": { "collaborator_role": "editor" } },
+    "create": { "user_condition": { "collaborator_role": "editor" } },
+    "update": { "user_condition": { "collaborator_role": "editor" } },
+    "delete": { "user_condition": { "collaborator_role": "editor" } }
+  }
+}

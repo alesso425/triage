@@ -24,6 +24,16 @@
     },
     "purpose": {
       "type": "string"
+    },
+    "notify_enabled": {
+      "type": "boolean",
+      "default": false,
+      "description": "Send an email alert when a new message is filed into this folder."
+    },
+    "notify_since": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Only alert for messages added to Triage after this time."
     }
   },
   "required": [

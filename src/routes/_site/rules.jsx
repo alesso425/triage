@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Plus, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { deleteRule, getFolders, saveRule, toggleRule } from "@/lib/server-fns";
+import { deleteRule, getFolders, installNativeRule, saveRule, toggleRule } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_site/rules")({
   component: RulesPage,
@@ -13,15 +13,19 @@ export const Route = createFileRoute("/_site/rules")({
 function RulesPage() {
   const [folders, setFolders] = useState([]);
   const [rules, setRules] = useState([]);
+  const [mailbox, setMailbox] = useState(null);
   const [matchValue, setMatchValue] = useState("");
   const [target, setTarget] = useState("");
   const [busy, setBusy] = useState(false);
+  const [installing, setInstalling] = useState("");
+  const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     const data = await getFolders();
-    setFolders(data.folders);
+    setMailbox(data.mailbox);
+    setFolders(data.focusedFolders || data.folders.filter((folder) => folder.source === data.mailbox.source));
     setRules(data.rules);
-    setTarget((current) => current || data.folders[0]?.name || "");
+    setTarget((current) => current || data.focusedFolders?.[0]?.name || "");
   }, []);
 
   useEffect(() => {
@@ -31,10 +35,13 @@ function RulesPage() {
   const addRule = async () => {
     if (!matchValue.trim() || !target) return;
     setBusy(true);
+    setError("");
     try {
       await saveRule({ data: { match_value: matchValue.trim(), target_folder: target } });
       setMatchValue("");
       await load();
+    } catch (problem) {
+      setError(problem?.message || "Couldn’t save this rule.");
     } finally {
       setBusy(false);
     }
@@ -44,15 +51,41 @@ function RulesPage() {
     setRules((prev) =>
       prev.map((item) => (item.id === rule.id ? { ...item, enabled: !item.enabled } : item))
     );
-    await toggleRule({ data: { id: rule.id, enabled: !rule.enabled } });
+    setError("");
+    try {
+      await toggleRule({ data: { id: rule.id, enabled: !rule.enabled } });
+    } catch (problem) {
+      setError(problem?.message || "Couldn’t update this rule.");
+      await load();
+    }
   };
 
   const remove = async (rule) => {
     setRules((prev) => prev.filter((item) => item.id !== rule.id));
-    await deleteRule({ data: { id: rule.id } });
+    setError("");
+    try {
+      await deleteRule({ data: { id: rule.id } });
+    } catch (problem) {
+      setError(problem?.message || "Couldn’t delete this rule.");
+      await load();
+    }
+  };
+
+  const install = async (rule) => {
+    setInstalling(rule.id);
+    setError("");
+    try {
+      await installNativeRule({ data: { id: rule.id } });
+      await load();
+    } catch (problem) {
+      setError(problem?.message || "Couldn’t install this native rule.");
+    } finally {
+      setInstalling("");
+    }
   };
 
   const folderNames = [...new Set(folders.map((folder) => folder.name))];
+  const nativeRulesSupported = Boolean(mailbox && !mailbox.source.startsWith("imap:"));
 
   const groups = [];
   for (const name of folderNames) {
@@ -73,8 +106,21 @@ function RulesPage() {
     <div className="mx-auto max-w-4xl">
       <h1 className="font-display text-[42px] leading-none tracking-tight md:text-[52px]">Rules</h1>
       <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
-        A rule always wins — anything it doesn’t claim is sorted by Triage’s own reading.
+        New rules are installed in the selected mailbox’s native rule system and move matching
+        incoming mail into the chosen folder.
       </p>
+      {mailbox ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {nativeRulesSupported
+            ? `Rules apply to ${mailbox.label}${mailbox.email ? ` (${mailbox.email})` : ""} only.`
+            : `${mailbox.label} uses IMAP, which has no standard native-rules API. Create rules in the provider’s own mail interface.`}
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="mt-3 text-xs leading-relaxed text-destructive">
+          {error}
+        </p>
+      ) : null}
 
       <section className="mt-8">
         <div className="flex items-baseline justify-between">
@@ -124,7 +170,26 @@ function RulesPage() {
                     <p className="mt-0.5 text-[11px] text-muted-foreground">
                       {rule.matched_count || 0} filed
                     </p>
+                    <p className="mt-0.5 text-[10px] text-muted-foreground">
+                      {rule.native_rule_ids?.length && rule.enabled
+                        ? "Native rule active"
+                        : rule.native_managed
+                          ? "Native rule disabled"
+                          : nativeRulesSupported
+                            ? "Triage-only legacy rule"
+                            : "Triage-only rule — this IMAP server has no standard native-rules API"}
+                    </p>
                   </div>
+                  {!rule.native_managed && nativeRulesSupported ? (
+                    <button
+                      type="button"
+                      onClick={() => install(rule)}
+                      disabled={installing === rule.id}
+                      className="shrink-0 rounded-full border border-border/70 px-2.5 py-1.5 text-[10px] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground disabled:opacity-50"
+                    >
+                      {installing === rule.id ? "Installing" : "Install native"}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     onClick={() => remove(rule)}
@@ -160,7 +225,7 @@ function RulesPage() {
           <button
             type="button"
             onClick={addRule}
-            disabled={busy || !matchValue.trim() || !target}
+            disabled={busy || !nativeRulesSupported || !matchValue.trim() || !target}
             className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-foreground px-5 text-sm text-background transition-opacity hover:opacity-85 disabled:opacity-50"
           >
             <Plus className="h-4 w-4" strokeWidth={2} />

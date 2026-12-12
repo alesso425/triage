@@ -2,11 +2,16 @@ import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import AccountFolderPicker from "@/components/setup/AccountFolderPicker";
 import MailboxOptions from "@/components/setup/MailboxOptions";
+import BedtimeCard from "@/components/automation/BedtimeCard";
+import MorningCard from "@/components/automation/MorningCard";
+import ReminderPreferencesCard from "@/components/automation/ReminderPreferencesCard";
+import PushNotificationsCard from "@/components/notifications/PushNotificationsCard";
+import FolderEmailAlerts from "@/components/notifications/FolderEmailAlerts";
 import { completeSetup, getSetupState } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_site/setup")({
   component: SetupPage,
-  head: () => ({ meta: [{ title: "Setup Triage" }] }),
+  head: () => ({ meta: [{ title: "Settings — Triage" }] }),
 });
 
 function SetupPage() {
@@ -14,6 +19,7 @@ function SetupPage() {
   const [state, setState] = useState(null);
   const [draft, setDraft] = useState({});
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
   const apply = (data) => {
     setState(data);
@@ -47,9 +53,12 @@ function SetupPage() {
     (sum, value) => sum + value.existing.length + value.newFolders.length,
     0
   );
+  const hasMailboxes = Boolean(state?.accounts?.length);
+  const configured = Boolean(state?.complete && hasMailboxes);
 
   const finish = async () => {
     setSaving(true);
+    setError("");
     try {
       await completeSetup({
         data: {
@@ -60,7 +69,10 @@ function SetupPage() {
           })),
         },
       });
-      navigate({ to: "/", replace: true });
+      if (configured) await reload();
+      else navigate({ to: "/", replace: true });
+    } catch (problem) {
+      setError(problem?.message || "Couldn’t finish setup. Try again.");
     } finally {
       setSaving(false);
     }
@@ -68,16 +80,34 @@ function SetupPage() {
 
   return (
     <div className="mx-auto max-w-3xl">
-      <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Setup Triage</p>
+      <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
+        {configured ? "Triage settings" : "Welcome to Triage"}
+      </p>
       <h1 className="mt-3 font-display text-[40px] leading-[1.03] tracking-tight md:text-[52px]">
-        Where should your mail live?
+        {configured
+          ? "Make Triage work your way."
+          : hasMailboxes
+            ? "Where should your mail live?"
+            : "Connect a mailbox to get started."}
       </h1>
       <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
-        Triage reads every message in the mailbox you link, files what it can judge routine, and
-        holds back the rest for you. Pick the folders it may use — the ones already in your mailbox,
-        new ones it should create, or both. Sender rules come after this, from the Rules tab.
+        {configured
+          ? "Choose the folders Triage can use first. Your email alerts, check-in schedule and device notifications are below."
+          : hasMailboxes
+            ? "Choose filing folders to finish setting up this mailbox."
+            : "Setup is the starting point for Triage. Connect a mailbox, then choose where its mail should go."}
       </p>
 
+      <section className="mt-10">
+        <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+          Mailbox & filing
+        </p>
+        <h2 className="mt-2 font-display text-[28px] leading-none">Choose where mail goes</h2>
+        <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-muted-foreground">
+          Triage files routine messages into folders you select. Sender rules and their detailed
+          conditions stay in the Rules tab.
+        </p>
+      </section>
       <MailboxOptions accounts={state?.accounts || []} onChanged={reload} />
 
       {state?.accounts.map((account) => (
@@ -98,12 +128,48 @@ function SetupPage() {
             disabled={saving || total === 0}
             className="inline-flex h-11 items-center justify-center rounded-full bg-foreground px-6 text-sm text-background transition-opacity hover:opacity-85 disabled:opacity-40"
           >
-            {saving ? "Setting up" : `Start filing with ${total} folders`}
+            {saving
+              ? "Saving"
+              : configured
+                ? `Save ${total} folder${total === 1 ? "" : "s"}`
+                : `Start filing with ${total} folders`}
           </button>
           <p className="text-[12px] text-muted-foreground">
-            You can change this any time from the Folders tab.
+            You can revisit mailbox and folder choices here any time.
           </p>
         </div>
+      ) : null}
+      {configured ? (
+        <section className="mt-14 border-t border-border/60 pt-8">
+          <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+            Email alerts
+          </p>
+          <h2 className="mt-2 font-display text-[28px] leading-none">Choose what deserves a ping</h2>
+          <FolderEmailAlerts />
+        </section>
+      ) : null}
+      {configured ? (
+        <section className="mt-14 border-t border-border/60 pt-8">
+          <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+            Notifications
+          </p>
+          <h2 className="mt-2 font-display text-[28px] leading-none">Triage check-ins</h2>
+          <p className="mt-2 max-w-xl text-[13px] leading-relaxed text-muted-foreground">
+            Choose when Triage checks in. These reminders summarize replies and important mail;
+            they don’t send an alert for every email.
+          </p>
+          <div className="mt-5 grid gap-3 lg:grid-cols-2">
+            <MorningCard />
+            <BedtimeCard />
+          </div>
+          <ReminderPreferencesCard />
+          <PushNotificationsCard />
+        </section>
+      ) : null}
+      {error ? (
+        <p role="alert" className="mt-4 text-sm leading-relaxed text-destructive">
+          {error}
+        </p>
       ) : null}
     </div>
   );

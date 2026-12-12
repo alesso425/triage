@@ -1,0 +1,57 @@
+{
+  "name": "MailDraft",
+  "type": "object",
+  "properties": {
+    "visitor_id": {
+      "type": "string",
+      "description": "The visitor who owns this draft."
+    },
+    "source": {
+      "type": "string",
+      "description": "Mailbox key: gmail, outlook, or imap:<MailAccount id>."
+    },
+    "provider_id": {
+      "type": "string",
+      "description": "Provider-native identifier for the saved draft."
+    },
+    "provider_folder": {
+      "type": "string",
+      "description": "IMAP folder containing this draft, when applicable."
+    },
+    "draft_type": {
+      "type": "string",
+      "enum": ["compose", "reply"]
+    },
+    "reply_to_id": {
+      "type": "string",
+      "description": "App message record being replied to, when this is a reply draft."
+    },
+    "to": { "type": "string" },
+    "cc": { "type": "string" },
+    "bcc": { "type": "string" },
+    "subject": { "type": "string" },
+    "body": { "type": "string" },
+    "attachments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file_uri": { "type": "string" },
+          "name": { "type": "string" }
+        },
+        "required": ["file_uri", "name"]
+      }
+    },
+    "saved_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": ["source", "draft_type"],
+  "rls": {
+    "read": { "user_condition": { "collaborator_role": "editor" } },
+    "create": { "user_condition": { "collaborator_role": "editor" } },
+    "update": { "user_condition": { "collaborator_role": "editor" } },
+    "delete": { "user_condition": { "collaborator_role": "editor" } }
+  }
+}

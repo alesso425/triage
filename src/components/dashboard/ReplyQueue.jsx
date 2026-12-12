@@ -2,6 +2,7 @@ import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import FolderChip from "@/components/mail/FolderChip";
 import MailExpandedPanel from "@/components/inbox/MailExpandedPanel";
+import ImportanceBadge from "@/components/inbox/ImportanceBadge";
 import { receivedLabel } from "@/lib/format-date";
 
 function initials(name) {
@@ -23,6 +24,7 @@ export default function ReplyQueue({
   onMove,
   onDelete,
   onHandled,
+  onReadState,
   onOpenDetail,
   onReply,
 }) {
@@ -62,7 +64,10 @@ export default function ReplyQueue({
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline gap-3">
-                  <p className="truncate text-sm font-medium">{mail.from_name}</p>
+                  <p className={cn("truncate text-sm", mail.is_read ? "font-medium" : "font-semibold")}>
+                    {mail.from_name}
+                    {!mail.is_read ? <span className="sr-only">, unread</span> : null}
+                  </p>
                   <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">
                     {receivedLabel(mail.received_at)}
                   </span>
@@ -72,11 +77,7 @@ export default function ReplyQueue({
                   {mail.summary || mail.preview}
                 </p>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  {mail.reason ? (
-                    <span className="rounded-full bg-[#B4512F]/10 px-2.5 py-1 text-[11px] font-medium leading-none text-[#B4512F]">
-                      {mail.reason}
-                    </span>
-                  ) : null}
+                  {mail.importance === "high" ? <ImportanceBadge /> : null}
                   <FolderChip name={mail.folder} />
                 </div>
               </div>
@@ -98,6 +99,7 @@ export default function ReplyQueue({
                 onMove={(folder) => onMove(mail, folder)}
                 onDelete={() => onDelete(mail)}
                 onHandled={() => onHandled(mail)}
+                onReadState={() => onReadState(mail)}
                 onOpenDetail={() => onOpenDetail(mail)}
                 onReply={() => onReply(mail)}
               />

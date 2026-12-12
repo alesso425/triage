@@ -1,9 +1,14 @@
+import { dispatchMailPushAlerts } from "@/lib/push-mail-alerts.server";
+import { ensureOutlookSubscription } from "@/lib/outlook-subscriptions.server";
 import {
   ensureFolder,
   fetchAccount,
   fetchInboxMessages,
   fetchInboxOlderPage,
   fetchMailFolders,
+  fetchMailFolderMessages,
+  searchInboxMessages,
+  setOutlookMessageReadState,
   getOutlookConnection,
   moveMessage,
   outlookInboxTotal,
@@ -11,13 +16,17 @@ import {
 } from "@/lib/outlook.server";
 import {
   ensureGmailLabel,
+  archiveGmailMessage,
   fetchGmailAccount,
   fetchGmailInboxMessages,
+  fetchGmailFolderMessages,
   fetchGmailLabels,
   fetchGmailOlderPage,
   fileGmailMessage,
   getGmailConnection,
   gmailInboxTotal,
+  searchGmailInboxMessages,
+  setGmailMessageReadState,
   threadHasSentReply,
   toGmailMessageRecord,
   trashGmailMessage,
@@ -32,6 +41,8 @@ import {
   imapInboxOn,
   imapInboxPageOn,
   imapInboxTotalOn,
+  imapInboxSearchOn,
+  setImapMessageReadStateOn,
   listImapFolders,
   moveImapMessage,
   moveImapMessageOn,
@@ -43,7 +54,11 @@ import {
   withImap,
 } from "@/lib/imap.server";
 import { clearConnection } from "@/lib/oauth-tokens.server";
+import { rulesForSource } from "@/lib/mailbox-rules";
 import { classifyMessages } from "@/lib/triage.server";
+import { executeMailboxActions } from "@/lib/automation-actions";
+import { deleteImapMailbox, deleteMailboxRecords } from "@/lib/mailbox-lifecycle";
+import { withSyncLease } from "@/lib/sync-lease";
 
 export const SOURCE_LABELS = { outlook: "Outlook", gmail: "Gmail" };
 
@@ -66,38 +81,78 @@ export function tintFor(name) {
   return TINTS[hash % TINTS.length];
 }
 
+export async function setMessageReadState(base44, id, isRead) {
+  const record = await base44.asServiceRole.entities.MailMessage.get(id);
+  const entry = await getSourceEntry(base44, record.source || "outlook");
+  if (!entry) throw new Error("That mailbox isn’t connected any more.");
+
+  if (entry.provider === "gmail") {
+    await setGmailMessageReadState(
+      entry.connection.accessToken,
+      gmailId(record),
+      isRead
+    );
+  } else if (entry.provider === "outlook") {
+    await setOutlookMessageReadState(
+      entry.connection.accessToken,
+      record.external_id,
+      isRead
+    );
+  } else {
+    const folders = await loadFolders(base44);
+    const folder = folders.find(
+      (item) =>
+        (item.source || "outlook") === entry.source &&
+        item.name === (record.folder || "Inbox")
+    );
+    const path =
+      record.folder === "Inbox" ? "INBOX" : folder?.external_id || record.folder || "INBOX";
+    const uid = String(record.external_id || "").split(":").pop();
+    await withImapEntry(entry, (session) =>
+      setImapMessageReadStateOn(session.client, path, uid, record.message_id, isRead)
+    );
+  }
+
+  await base44.asServiceRole.entities.MailMessage.update(id, { is_read: isRead });
+  return { id, is_read: isRead };
+}
+
 export function sortGmailFirst(sources) {
   return sources
     .slice()
     .sort((a, b) => (a.source === "gmail" ? -1 : b.source === "gmail" ? 1 : 0));
 }
 
+async function oauthSource(base44, provider, connectionFor, accountFor) {
+  const label = SOURCE_LABELS[provider];
+  try {
+    const connection = await connectionFor(base44);
+    if (!connection) return null;
+    return {
+      source: provider,
+      provider,
+      label,
+      connection,
+      account: await accountFor(connection.accessToken),
+    };
+  } catch (error) {
+    return {
+      source: provider,
+      provider,
+      label,
+      connection: null,
+      account: null,
+      error: error?.message || `${label} connection failed.`,
+    };
+  }
+}
+
 // Gmail and Outlook count as connected only once this visitor has signed in to
 // their own account, so a new visitor starts with nothing.
 export async function getSources(base44) {
   const [outlook, gmail, imap] = await Promise.all([
-    getOutlookConnection(base44).then(async (connection) =>
-      connection
-        ? {
-            source: "outlook",
-            provider: "outlook",
-            label: SOURCE_LABELS.outlook,
-            connection,
-            account: await fetchAccount(connection.accessToken).catch(() => null),
-          }
-        : null
-    ),
-    getGmailConnection(base44).then(async (connection) =>
-      connection
-        ? {
-            source: "gmail",
-            provider: "gmail",
-            label: SOURCE_LABELS.gmail,
-            connection,
-            account: await fetchGmailAccount(connection.accessToken).catch(() => null),
-          }
-        : null
-    ),
+    oauthSource(base44, "outlook", getOutlookConnection, fetchAccount),
+    oauthSource(base44, "gmail", getGmailConnection, fetchGmailAccount),
     loadImapSources(base44),
   ]);
   return [outlook, gmail, ...imap].filter(Boolean);
@@ -118,19 +173,20 @@ async function loadImapSources(base44) {
   );
   const passwordById = new Map(credentials.map((item) => [item.account_id, item.password]));
 
-  return accounts
-    .filter((account) => passwordById.has(account.id))
-    .map((account) => ({
+  return accounts.map((account) => ({
       source: `imap:${account.id}`,
       provider: "imap",
       label: account.label || "IMAP",
       account: { name: account.label || "", email: account.email || "" },
-      config: {
-        host: account.host,
-        port: account.port || 993,
-        username: account.username || account.email,
-        password: passwordById.get(account.id),
-      },
+      config: passwordById.has(account.id)
+        ? {
+            host: account.host,
+            port: account.port || 993,
+            username: account.username || account.email,
+            password: passwordById.get(account.id),
+          }
+        : null,
+      error: passwordById.has(account.id) ? "" : "The saved IMAP credential is missing.",
     }));
 }
 
@@ -146,7 +202,9 @@ export async function hasConnectedMailbox(base44) {
 
 export async function getSourceEntry(base44, source) {
   const sources = await getSources(base44);
-  return sources.find((entry) => entry.source === source) || null;
+  const entry = sources.find((item) => item.source === source) || null;
+  if (entry?.error) throw new Error(entry.error);
+  return entry;
 }
 
 function gmailId(record) {
@@ -223,27 +281,31 @@ export function matchesRule(record, rule) {
 export async function providerCache(entry) {
   if (entry.provider === "imap") {
     const folders = entry.client
-      ? await imapFoldersOn(entry.client).catch(() => [])
-      : await listImapFolders(entry.config).catch(() => []);
+      ? await imapFoldersOn(entry.client)
+      : await listImapFolders(entry.config);
     return folders.map((folder) => ({ id: folder.path, displayName: folder.name }));
   }
   const token = entry.connection.accessToken;
   return entry.provider === "gmail"
-    ? fetchGmailLabels(token).catch(() => [])
-    : fetchMailFolders(token).catch(() => []);
+    ? fetchGmailLabels(token)
+    : fetchMailFolders(token);
 }
 
 export async function providerFolders(entry) {
   if (entry.provider === "imap") {
-    const folders = await listImapFolders(entry.config).catch(() => []);
+    const folders = await listImapFolders(entry.config);
     return folders.map((folder) => ({ id: folder.path, name: folder.name, count: 0 }));
   }
   const token = entry.connection.accessToken;
   if (entry.provider === "gmail") {
-    const labels = await fetchGmailLabels(token).catch(() => []);
-    return labels.map((label) => ({ id: label.id, name: label.name, count: 0 }));
+    const labels = await fetchGmailLabels(token);
+    return labels.map((label) => ({
+      id: label.id,
+      name: label.name,
+      count: Number(label.messagesTotal || 0),
+    }));
   }
-  const folders = await fetchMailFolders(token).catch(() => []);
+  const folders = await fetchMailFolders(token);
   return folders.map((folder) => ({
     id: folder.id,
     name: folder.displayName || "",
@@ -281,10 +343,8 @@ export async function refreshSourceFolders(base44, entry) {
   if (!folders.length) return { repaired: 0, created: 0 };
 
   return withImapEntry(entry, async (session) => {
-    const cache = await providerCache(session).catch(() => []);
-    // An unreadable folder list means the account didn't answer — never create
-    // anything from that, it would only duplicate what is already there.
-    if (!cache.length) return { repaired: 0, created: 0 };
+    const cache = await providerCache(session);
+    if (!cache.length) throw new Error("The mailbox returned no readable folders.");
     const idByName = new Map(
       cache.map((item) => [
         String(item.displayName || item.name || "").toLowerCase(),
@@ -319,23 +379,67 @@ export async function refreshSourceFolders(base44, entry) {
 export async function fileInProvider(entry, record, target, cache) {
   if (entry.provider === "imap") {
     const path = await ensureProviderFolder(entry, target, cache);
-    if (!path) return null;
+    if (!path) throw new Error(`Couldn’t find the destination folder “${target}”.`);
     const uid = String(record.external_id || "").split(":").pop();
-    if (entry.client) await moveImapMessageOn(entry.client, uid, path);
-    else await moveImapMessage(entry.config, uid, path);
-    return null;
+    const movedUid = entry.client
+      ? await moveImapMessageOn(entry.client, uid, path, record.message_id)
+      : await moveImapMessage(entry.config, uid, path, record.message_id);
+    return movedUid ? { external_id: `${entry.source}:${movedUid}` } : null;
   }
   const token = entry.connection.accessToken;
   if (entry.provider === "gmail") {
     const labelId = await ensureProviderFolder(entry, target, cache);
-    if (!labelId) return null;
+    if (!labelId) throw new Error(`Couldn’t find the destination folder “${target}”.`);
     await fileGmailMessage(token, gmailId(record), labelId);
     return null;
   }
   const folderId = await ensureProviderFolder(entry, target, cache);
-  if (!folderId) return null;
+  if (!folderId) throw new Error(`Couldn’t find the destination folder “${target}”.`);
   const moved = await moveMessage(token, record.external_id, folderId);
   return moved?.id ? { external_id: moved.id } : null;
+}
+
+export async function archiveInProvider(base44, record) {
+  const entry = await getSourceEntry(base44, record.source || "outlook");
+  if (!entry) throw new Error("That mailbox isn’t connected any more.");
+  const cache = await providerCache(entry);
+  const folderId = await ensureProviderFolder(entry, "Archive", cache);
+  if (!folderId) throw new Error("Couldn’t create or find the Archive folder.");
+
+  if (entry.provider === "gmail") {
+    await archiveGmailMessage(
+      entry.connection.accessToken,
+      gmailId(record),
+      folderId
+    );
+    return { archive_folder_id: folderId };
+  }
+  if (entry.provider === "outlook") {
+    const moved = await moveMessage(
+      entry.connection.accessToken,
+      record.external_id,
+      folderId
+    );
+    return {
+      archive_folder_id: folderId,
+      ...(moved?.id ? { external_id: moved.id } : {}),
+    };
+  }
+
+  return withImapEntry(entry, async (session) => {
+    const path = folderId;
+    const uid = String(record.external_id || "").split(":").pop();
+    const movedUid = await moveImapMessageOn(
+      session.client,
+      uid,
+      path,
+      record.message_id
+    );
+    return {
+      archive_folder_id: path,
+      ...(movedUid ? { external_id: `${entry.source}:${movedUid}` } : {}),
+    };
+  });
 }
 
 // Sends the message to the mailbox's own Trash, so the provider keeps the copy
@@ -382,8 +486,8 @@ export function trashSnapshot(record) {
 // A move can hand back a new id, which the caller stores on the record.
 export async function restoreFromProvider(entry, record) {
   if (entry.provider === "imap") {
-    await restoreImapMessage(entry.config, "Trash", record.message_id);
-    return null;
+    const uid = await restoreImapMessage(entry.config, "Trash", record.message_id);
+    return uid ? `${entry.source}:${uid}` : null;
   }
 
   const token = entry.connection.accessToken;
@@ -415,13 +519,22 @@ async function syncSource(base44, entry, sourceFolders) {
   }
 
   const accountEmail = entry.account?.email || "";
+  const rulesPage = await base44.asServiceRole.entities.FolderRule.filter({}, { limit: 200 });
+  const nativeTargets = new Set(
+    rulesForSource(pageItems(rulesPage), entry.source)
+      .filter((rule) => rule.enabled && rule.native_managed)
+      .map((rule) => rule.target_folder)
+  );
+  const nativeFolders = sourceFolders.filter(
+    (folder) => nativeTargets.has(folder.name) && folder.external_id
+  );
 
   let cache = [];
   let raw = [];
 
   if (entry.provider === "gmail") {
     const token = entry.connection.accessToken;
-    cache = await fetchGmailLabels(token).catch(() => []);
+    cache = await fetchGmailLabels(token);
     for (const folder of sourceFolders) {
       const exists = cache.some(
         (label) => label.name?.toLowerCase() === folder.name.toLowerCase()
@@ -431,9 +544,19 @@ async function syncSource(base44, entry, sourceFolders) {
     const labelNames = new Map(cache.map((label) => [label.id, label.name]));
     const messages = await fetchGmailInboxMessages(token, 50);
     raw = messages.map((message) => toGmailMessageRecord(message, accountEmail, labelNames));
+    for (const folder of nativeFolders) {
+      const filed = await fetchGmailFolderMessages(token, folder.external_id, 30);
+      raw.push(
+        ...filed.map((message) => ({
+          ...toGmailMessageRecord(message, accountEmail, labelNames),
+          folder: folder.name,
+          classified: true,
+        }))
+      );
+    }
   } else {
     const token = entry.connection.accessToken;
-    cache = await fetchMailFolders(token).catch(() => []);
+    cache = await fetchMailFolders(token);
     for (const folder of sourceFolders) {
       const exists = cache.some(
         (item) => item.displayName?.toLowerCase() === folder.name.toLowerCase()
@@ -443,6 +566,16 @@ async function syncSource(base44, entry, sourceFolders) {
     const folderNamesById = new Map(cache.map((folder) => [folder.id, folder.displayName]));
     const messages = await fetchInboxMessages(token, 50);
     raw = messages.map((message) => toMessageRecord(message, folderNamesById, accountEmail));
+    for (const folder of nativeFolders) {
+      const filed = await fetchMailFolderMessages(token, folder.external_id, 30);
+      raw.push(
+        ...filed.map((message) => ({
+          ...toMessageRecord(message, folderNamesById, accountEmail),
+          folder: folder.name,
+          classified: true,
+        }))
+      );
+    }
   }
 
   return finishSync(base44, entry, sourceFolders, raw, cache);
@@ -461,25 +594,114 @@ export async function syncMailbox(base44, source) {
   }
 
   const result = await syncSource(base44, entry, folders);
+  const backlog = await applyUnclassifiedBacklog(base44, entry, folders);
   const answered = await clearAnsweredReplies(base44, source);
-  return { connected: true, answered, ...result };
+  return {
+    connected: true,
+    answered,
+    ...result,
+    classified: (result.classified || 0) + backlog.classified,
+    filed: (result.filed || 0) + backlog.filed,
+    failedMoves: [...(result.failedMoves || []), ...backlog.failedMoves],
+  };
 }
 
-export async function finishSync(base44, entry, sourceFolders, raw, cache) {
-  const externalIds = raw.map((record) => record.external_id);
-  const existingPage = externalIds.length
-    ? await base44.asServiceRole.entities.MailMessage.filter(
-        { source: entry.source, external_id: { $in: externalIds } },
-        { limit: 200 }
-      )
-    : { items: [] };
-  const existing = pageItems(existingPage);
-  const known = new Set(existing.map((record) => record.external_id));
-  const fresh = raw.filter((record) => !known.has(record.external_id));
-  const created = fresh.length ? await base44.asServiceRole.entities.MailMessage.bulkCreate(fresh) : [];
+export async function searchInboxContent(base44, entry, query) {
+  const sourceFolders = (await loadFolders(base44)).filter(
+    (folder) => (folder.source || "outlook") === entry.source
+  );
+  if (!sourceFolders.length) return [];
 
-  const all = [...created, ...existing];
-  const result = await applyAutomation(base44, entry, sourceFolders, all, cache, false);
+  return withImapEntry(entry, async (session) => {
+    let cache;
+    let raw;
+    if (session.provider === "imap") {
+      cache = await providerCache(session);
+      const messages = await imapInboxSearchOn(session.client, query, 50);
+      raw = messages.map((message) => toImapMessageRecord(message, session));
+    } else if (session.provider === "gmail") {
+      cache = await fetchGmailLabels(session.connection.accessToken);
+      const labelNames = new Map(cache.map((label) => [label.id, label.name]));
+      const messages = await searchGmailInboxMessages(
+        session.connection.accessToken,
+        query,
+        50
+      );
+      raw = messages.map((message) =>
+        toGmailMessageRecord(message, session.account?.email || "", labelNames)
+      );
+    } else {
+      cache = await fetchMailFolders(session.connection.accessToken);
+      const folderNames = new Map(cache.map((folder) => [folder.id, folder.displayName]));
+      const messages = await searchInboxMessages(
+        session.connection.accessToken,
+        query,
+        50
+      );
+      raw = messages.map((message) =>
+        toMessageRecord(message, folderNames, session.account?.email || "")
+      );
+    }
+
+    if (!raw.length) return [];
+    await finishSync(base44, session, sourceFolders, raw, cache, false);
+    return raw.map((record) => record.external_id);
+  });
+}
+
+export async function finishSync(
+  base44,
+  entry,
+  sourceFolders,
+  raw,
+  cache,
+  applyRules = true
+) {
+  const uniqueRaw = [...new Map(raw.map((record) => [record.external_id, record])).values()];
+  const existing = [];
+  const externalIds = uniqueRaw.map((record) => record.external_id);
+  for (let index = 0; index < externalIds.length; index += 200) {
+    const existingPage = await base44.asServiceRole.entities.MailMessage.filter(
+      { source: entry.source, external_id: { $in: externalIds.slice(index, index + 200) } },
+      { limit: 200 }
+    );
+    existing.push(...pageItems(existingPage));
+  }
+  const known = new Set(existing.map((record) => record.external_id));
+  const fresh = uniqueRaw.filter((record) => !known.has(record.external_id));
+  const created = [];
+  for (let index = 0; index < fresh.length; index += 100) {
+    const result = await base44.asServiceRole.entities.MailMessage.bulkCreate(
+      fresh.slice(index, index + 100)
+    );
+    created.push(...pageItems(result));
+  }
+
+  const rawById = new Map(uniqueRaw.map((record) => [record.external_id, record]));
+  const updates = [];
+  const refreshedExisting = existing.map((record) => {
+    const current = rawById.get(record.external_id);
+    if (!current) return record;
+    const folder = current.folder || record.folder;
+    const classified = Boolean(record.classified || current.classified);
+    const isRead = Boolean(current.is_read);
+    if (
+      folder !== record.folder ||
+      classified !== Boolean(record.classified) ||
+      isRead !== Boolean(record.is_read)
+    ) {
+      updates.push({ id: record.id, folder, classified, is_read: isRead });
+    }
+    return { ...record, folder, classified, is_read: isRead };
+  });
+  for (let index = 0; index < updates.length; index += 100) {
+    await base44.asServiceRole.entities.MailMessage.bulkUpdate(updates.slice(index, index + 100));
+  }
+
+  const all = [...created, ...refreshedExisting];
+  const result = applyRules
+    ? await applyAutomation(base44, entry, sourceFolders, all, cache, false)
+    : { classified: 0, filed: 0, failedMoves: [] };
 
   return { source: entry.source, imported: created.length, ...result };
 }
@@ -496,20 +718,20 @@ async function unfileInProvider(entry, record, cache) {
     const folder = cache.find(
       (item) => String(item.displayName || "").toLowerCase() === String(record.folder).toLowerCase()
     );
-    await restoreImapMessage(entry.config, folder?.id || record.folder, record.message_id);
-    return null;
+    const uid = await restoreImapMessage(entry.config, folder?.id || record.folder, record.message_id);
+    return uid ? { external_id: `${entry.source}:${uid}` } : null;
   }
   const token = entry.connection.accessToken;
   if (entry.provider === "gmail") {
     const label = cache.find(
       (item) => item.name?.toLowerCase() === String(record.folder).toLowerCase()
     );
-    if (!label) return null;
+    if (!label) throw new Error(`Couldn’t find the folder “${record.folder}” to restore this email.`);
     await unfileGmailMessage(token, gmailId(record), label.id);
     return null;
   }
   const inbox = cache.find((item) => item.displayName?.toLowerCase() === "inbox");
-  if (!inbox) return null;
+  if (!inbox) throw new Error("Couldn’t find the Inbox folder to restore this email.");
   const moved = await moveMessage(token, record.external_id, inbox.id);
   return moved?.id ? { external_id: moved.id } : null;
 }
@@ -527,49 +749,87 @@ export async function applyAutomation(base44, entry, sourceFolders, messages, ca
   if (verdicts.length) await base44.asServiceRole.entities.MailMessage.bulkUpdate(verdicts);
 
   const verdictById = new Map(verdicts.map((verdict) => [verdict.id, verdict]));
-  const rules = pageItems(
-    await base44.asServiceRole.entities.FolderRule.filter({ enabled: true }, { limit: 100 })
-  );
+  const rules = rulesForSource(
+    pageItems(await base44.asServiceRole.entities.FolderRule.filter({}, { limit: 200 })),
+    entry.source
+  ).filter((rule) => rule.enabled);
 
-  const folderUpdates = [];
-  const idUpdates = [];
-  const tally = new Map();
-
+  const actions = [];
+  const clearErrorIds = [];
+  const notificationUpdates = [];
   for (const record of messages) {
     const merged = { ...record, ...(verdictById.get(record.id) || {}) };
     const rule = rules.find((candidate) => matchesRule(merged, candidate));
     const target = rule ? rule.target_folder : merged.suggested_folder;
 
     if (!target) {
-      // A full re-run also returns anything that no longer fits a folder to the inbox.
-      if (!reclassify || !merged.folder || merged.folder === "Inbox") continue;
-      try {
-        const restored = await unfileInProvider(entry, merged, cache);
-        if (restored?.external_id) {
-          idUpdates.push({ id: record.id, external_id: restored.external_id });
-        }
-        folderUpdates.push({ id: record.id, folder: "Inbox" });
-      } catch {
-        // leave it where it is if the move back fails
+      if (reclassify && merged.folder && merged.folder !== "Inbox") {
+        actions.push({ type: "restore", record, merged });
+      } else if (record.automation_error) {
+        clearErrorIds.push(record.id);
       }
       continue;
     }
 
-    if (!folderNames.has(target) || merged.folder === target) continue;
-
-    try {
-      const renamed = await fileInProvider(entry, record, target, cache);
-      if (renamed?.external_id) idUpdates.push({ id: record.id, external_id: renamed.external_id });
-      // Filed mail is dealt with: it leaves the inbox list instead of sitting
-      // there waiting for a reply that is no longer owed.
-      folderUpdates.push({ id: record.id, folder: target, needs_reply: false });
-      if (rule) tally.set(rule.id, (tally.get(rule.id) || 0) + 1);
-    } catch {
-      // a single failed move should not stop the rest of the sync
+    if (merged.folder === target) {
+      const ruleId = rule?.id || "";
+      if (record.notification_rule_id !== ruleId) {
+        notificationUpdates.push({ id: record.id, notification_rule_id: ruleId });
+      }
+      if (record.automation_error) clearErrorIds.push(record.id);
+      continue;
     }
+    actions.push({
+      type: "file",
+      record,
+      merged,
+      rule,
+      target_folder: target,
+      invalidTarget: !folderNames.has(target),
+    });
   }
 
-  if (folderUpdates.length) await base44.asServiceRole.entities.MailMessage.bulkUpdate(folderUpdates);
+  const outcomes = await executeMailboxActions(actions, (action) => {
+    if (action.invalidTarget) {
+      throw new Error(`The destination folder “${action.target_folder}” no longer exists.`);
+    }
+    return action.type === "restore"
+      ? unfileInProvider(entry, action.merged, cache)
+      : fileInProvider(entry, action.record, action.target_folder, cache);
+  });
+  const folderUpdates = [];
+  const idUpdates = [];
+  const tally = new Map();
+  for (const { action, result } of outcomes.completed) {
+    if (action.type === "restore") {
+      if (result?.external_id) idUpdates.push({ id: action.record.id, external_id: result.external_id });
+      folderUpdates.push({
+        id: action.record.id,
+        folder: "Inbox",
+        automation_error: "",
+        notification_rule_id: "",
+      });
+      continue;
+    }
+    if (result?.external_id) idUpdates.push({ id: action.record.id, external_id: result.external_id });
+    folderUpdates.push({
+      id: action.record.id,
+      folder: action.target_folder,
+      needs_reply: false,
+      automation_error: "",
+      notification_rule_id: action.rule?.id || "",
+    });
+    if (action.rule) tally.set(action.rule.id, (tally.get(action.rule.id) || 0) + 1);
+  }
+
+  const failedMoves = outcomes.failed;
+  const messageUpdates = [
+    ...folderUpdates,
+    ...notificationUpdates,
+    ...failedMoves.map((failure) => ({ id: failure.id, automation_error: failure.error })),
+    ...clearErrorIds.map((id) => ({ id, automation_error: "" })),
+  ];
+  if (messageUpdates.length) await base44.asServiceRole.entities.MailMessage.bulkUpdate(messageUpdates);
   if (idUpdates.length) await base44.asServiceRole.entities.MailMessage.bulkUpdate(idUpdates);
 
   const ruleUpdates = [...tally].map(([id, increment]) => {
@@ -578,7 +838,32 @@ export async function applyAutomation(base44, entry, sourceFolders, messages, ca
   });
   if (ruleUpdates.length) await base44.asServiceRole.entities.FolderRule.bulkUpdate(ruleUpdates);
 
-  return { classified: verdicts.length, filed: folderUpdates.length };
+  return {
+    classified: verdicts.length,
+    filed: folderUpdates.length,
+    failedMoves,
+  };
+}
+
+async function applyUnclassifiedBacklog(base44, entry, sourceFolders) {
+  let page = await base44.asServiceRole.entities.MailMessage.filter(
+    { source: entry.source, folder: "Inbox", classified: { $ne: true } },
+    { sort: "received_at", limit: 40 }
+  );
+  let messages = pageItems(page);
+  if (!messages.length) {
+    page = await base44.asServiceRole.entities.MailMessage.filter(
+      { source: entry.source, folder: "Inbox", automation_error: { $ne: "" } },
+      { sort: "received_at", limit: 40 }
+    );
+    messages = pageItems(page);
+  }
+  if (!messages.length) return { classified: 0, filed: 0, failedMoves: [] };
+
+  return withImapEntry(entry, async (session) => {
+    const cache = await providerCache(session);
+    return applyAutomation(base44, session, sourceFolders, messages, cache, false);
+  });
 }
 
 async function markAnswered(base44, ids) {
@@ -597,6 +882,7 @@ export async function clearAnsweredReplies(base44, source, known) {
   let total = 0;
 
   for (const entry of targets) {
+    if (entry.error) continue;
     if (entry.provider === "gmail") total += await clearGmailReplies(base44, entry);
     if (entry.provider === "imap") total += await clearImapReplies(base44, entry);
   }
@@ -619,7 +905,7 @@ async function clearGmailReplies(base44, entry, limit = 25) {
         entry.connection.accessToken,
         id,
         after
-      ).catch(() => false);
+      );
       return answered ? mail.id : null;
     })
   );
@@ -634,14 +920,28 @@ async function clearImapReplies(base44, entry, limit = 25) {
   );
   const candidates = page.items ?? [];
   if (!candidates.length) return 0;
-  const answered = await imapAnsweredIds(entry.config, candidates).catch(() => []);
+  const answered = await imapAnsweredIds(entry.config, candidates);
   return markAnswered(base44, answered);
 }
 
-export async function runSync(base44) {
-  const sources = await getSources(base44);
-  if (!sources.length) {
+async function runSyncUnlocked(base44, pushSubject, sourceFilter, appOrigin) {
+  const syncStartedAt = new Date().toISOString();
+  const allSources = await getSources(base44);
+  if (!allSources.length) {
     return { connected: false, imported: 0, classified: 0, filed: 0, sources: [] };
+  }
+  const sources = sourceFilter
+    ? allSources.filter((entry) => entry.source === sourceFilter)
+    : allSources;
+  if (!sources.length) {
+    return {
+      connected: false,
+      imported: 0,
+      classified: 0,
+      filed: 0,
+      sources: [],
+      errors: [{ source: sourceFilter, error: "That mailbox is no longer connected." }],
+    };
   }
 
   const folders = await loadFolders(base44);
@@ -660,23 +960,122 @@ export async function runSync(base44) {
   let classified = 0;
   let filed = 0;
   const results = [];
+  const errors = [];
 
   for (const entry of sources) {
+    if (entry.error) {
+      errors.push({ source: entry.source, error: entry.error });
+      continue;
+    }
     const sourceFolders = folders.filter(
       (folder) => (folder.source || "outlook") === entry.source
     );
     if (!sourceFolders.length) continue;
-    await refreshSourceFolders(base44, entry);
-    const result = await syncSource(base44, entry, sourceFolders);
-    imported += result.imported;
-    classified += result.classified;
-    filed += result.filed;
-    results.push(result);
+    try {
+      await refreshSourceFolders(base44, entry);
+      const result = await syncSource(base44, entry, sourceFolders);
+      const backlog = await applyUnclassifiedBacklog(base44, entry, sourceFolders);
+      const combined = {
+        ...result,
+        classified: (result.classified || 0) + backlog.classified,
+        filed: (result.filed || 0) + backlog.filed,
+        failedMoves: [...(result.failedMoves || []), ...backlog.failedMoves],
+      };
+      await base44.asServiceRole.entities.MailWebhookSubscription.updateMany(
+        {
+          source: entry.source,
+          pending_event_at: { $lte: syncStartedAt },
+        },
+        {
+          $unset: { pending_event_at: "" },
+          $set: { last_error: "" },
+        }
+      );
+      try {
+        combined.emailAlerts = await dispatchMailPushAlerts(base44, entry.source, pushSubject);
+      } catch (error) {
+        errors.push({
+          source: entry.source,
+          error: `Email alert delivery failed: ${error?.message || "Push delivery failed."}`,
+        });
+      }
+      if (entry.provider === "outlook" && appOrigin) {
+        try {
+          combined.changeNotifications = await ensureOutlookSubscription(
+            base44,
+            entry,
+            appOrigin
+          );
+        } catch (error) {
+          errors.push({
+            source: entry.source,
+            error: `Change notification setup failed: ${error?.message || "Subscription unavailable."}`,
+          });
+        }
+      }
+      imported += combined.imported || 0;
+      classified += combined.classified || 0;
+      filed += combined.filed || 0;
+      results.push(combined);
+      if (combined.failedMoves.length) {
+        errors.push({
+          source: entry.source,
+          failedMoves: combined.failedMoves,
+        });
+      }
+    } catch (error) {
+      errors.push({ source: entry.source, error: error?.message || "Mailbox sync failed." });
+    }
   }
 
-  const answered = await clearAnsweredReplies(base44);
+  let answered = 0;
+  try {
+    answered = await clearAnsweredReplies(base44, sourceFilter, allSources);
+  } catch (error) {
+    errors.push({ source: "sent-folder-check", error: error?.message || "Couldn’t check replies." });
+  }
 
-  return { connected: true, imported, classified, filed, answered, sources: results };
+  return { connected: true, imported, classified, filed, answered, sources: results, errors };
+}
+
+export async function runSync(base44, pushSubject, sourceFilter, appOrigin) {
+  const setup = await loadSetup(base44);
+  const runAndRecord = async () => {
+    try {
+      const result = await runSyncUnlocked(base44, pushSubject, sourceFilter, appOrigin);
+      const completedAt = new Date().toISOString();
+      const failures = (result.errors || []).flatMap((failure) =>
+        failure.failedMoves?.length
+          ? failure.failedMoves.map((move) => move.error)
+          : [failure.error || `${failure.source || "Mailbox"} sync failed.`]
+      );
+      const lastSyncError = failures.join("; ").slice(0, 1000);
+      if (setup?.id) {
+        await base44.asServiceRole.entities.TriageSetup.update(setup.id, {
+          last_sync_at: completedAt,
+          last_sync_error: lastSyncError,
+        });
+      }
+      return {
+        ...result,
+        last_sync_at: completedAt,
+        last_sync_error: lastSyncError,
+      };
+    } catch (error) {
+      if (setup?.id) {
+        await base44.asServiceRole.entities.TriageSetup.update(setup.id, {
+          last_sync_at: new Date().toISOString(),
+          last_sync_error: error?.message || "Mailbox sync failed.",
+        });
+      }
+      throw error;
+    }
+  };
+  return withSyncLease(
+    base44.asServiceRole.entities.TriageSetup,
+    setup?.id,
+    runAndRecord
+  );
 }
 
 // Signs in, confirms the server answers, then stores the mailbox. The password
@@ -723,15 +1122,13 @@ export async function connectImapAccount(base44, input) {
 
 export async function disconnectImapAccount(base44, source) {
   const id = String(source).replace(/^imap:/, "");
-  const account = await base44.asServiceRole.entities.MailAccount.get(id).catch(() => null);
+  const account = await base44.asServiceRole.entities.MailAccount.get(id).catch((error) => {
+    if (error?.status === 404) return null;
+    throw error;
+  });
   if (!account) throw new Error("That mailbox isn’t connected.");
 
-  await base44.asServiceRole.entities.MailMessage.deleteMany({ source });
-  await base44.asServiceRole.entities.MailFolder.deleteMany({ source });
-  await base44.asServiceRole.entities.MailTrash.deleteMany({ source });
-  await base44.asServiceRole.entities.MailBackfill.deleteMany({ source });
-  await base44.asServiceRole.entities.MailCredential.deleteMany({ account_id: id });
-  await base44.asServiceRole.entities.MailAccount.delete(id);
+  await deleteImapMailbox(base44.asServiceRole.entities, source, id);
 
   const { focused, sources } = await getFocus(base44);
   if (focused === source) {
@@ -768,13 +1165,9 @@ export async function disconnectMailProvider(base44, source) {
   const setup = await loadSetup(base44);
   if (!setup) throw new Error("That mailbox isn’t connected.");
   const flag = source === "gmail" ? "gmail_connected" : "outlook_connected";
-  await base44.asServiceRole.entities.TriageSetup.update(setup.id, { [flag]: false });
+  await deleteMailboxRecords(base44.asServiceRole.entities, source);
   await clearConnection(base44, source);
-
-  await base44.asServiceRole.entities.MailMessage.deleteMany({ source });
-  await base44.asServiceRole.entities.MailFolder.deleteMany({ source });
-  await base44.asServiceRole.entities.MailTrash.deleteMany({ source });
-  await base44.asServiceRole.entities.MailBackfill.deleteMany({ source });
+  await base44.asServiceRole.entities.TriageSetup.update(setup.id, { [flag]: false });
 
   const { focused, sources } = await getFocus(base44);
   if (focused === source) await saveFocus(base44, sources[0]?.source || "gmail");

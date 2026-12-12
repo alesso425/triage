@@ -6,11 +6,14 @@ const SCOPED = new Set([
   "MailFolder",
   "FolderRule",
   "MailTrash",
+  "MailDraft",
   "MailBackfill",
   "MailAccount",
   "MailCredential",
   "MailOAuthToken",
   "TriageSetup",
+  "PushSubscription",
+  "MailWebhookSubscription",
 ]);
 
 
@@ -66,10 +69,10 @@ function scopedEntity(entity, visitorId) {
 
 // A Base44 client whose entity access only ever sees the visitor's own records,
 // so the mail code below needs no knowledge of visitors at all.
-export function visitorClient(base44) {
-  if (!base44.authenticatedOwnerId) throw new Error("Authenticated owner required");
-  const visitorId = `user:${base44.authenticatedOwnerId}`;
-
+export function visitorClientForStoredId(base44, visitorId) {
+  if (typeof visitorId !== "string" || !/^user:[A-Za-z0-9:_-]{1,200}$/.test(visitorId)) {
+    throw new Error("A valid stored visitor identity is required.");
+  }
   const scopeEntities = (entities) => {
     const cache = new Map();
     return new Proxy(entities, {
@@ -92,4 +95,9 @@ export function visitorClient(base44) {
     });
 
   return scopeClient(base44);
+}
+
+export function visitorClient(base44) {
+  if (!base44.authenticatedOwnerId) throw new Error("Authenticated owner required");
+  return visitorClientForStoredId(base44, `user:${base44.authenticatedOwnerId}`);
 }

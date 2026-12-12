@@ -75,6 +75,10 @@
     "suggested_folder": {
       "type": "string"
     },
+    "automation_error": {
+      "type": "string",
+      "description": "Most recent automatic filing failure, retained for retry and reporting."
+    },
     "classified": {
       "type": "boolean",
       "default": false
@@ -83,6 +87,15 @@
       "type": "boolean",
       "default": false,
       "description": "Set when the user says this message no longer needs watching, so it leaves Worth tracking."
+    },
+    "notification_rule_id": {
+      "type": "string",
+      "description": "The active filing rule that placed this message, if any."
+    },
+    "push_notified_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Prevents repeated per-message push alerts across mailbox syncs."
     }
   },
   "required": [

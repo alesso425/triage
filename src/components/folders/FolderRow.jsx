@@ -2,16 +2,28 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Check, Pencil, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { renameFolder } from "@/lib/server-fns";
+import { renameFolder, setFocusedMailbox } from "@/lib/server-fns";
 
 export default function FolderRow({ folder, onRenamed }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(folder.name);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
   const startEdit = () => {
     setDraft(folder.name);
     setEditing(true);
+  };
+
+  const openRules = async (event) => {
+    event.preventDefault();
+    setError("");
+    try {
+      await setFocusedMailbox({ data: { source: folder.source } });
+      window.location.assign("/rules");
+    } catch (problem) {
+      setError(problem?.message || "Couldn’t open this mailbox’s rules.");
+    }
   };
 
   const save = async () => {
@@ -21,10 +33,13 @@ export default function FolderRow({ folder, onRenamed }) {
       return;
     }
     setSaving(true);
+    setError("");
     try {
       await renameFolder({ data: { id: folder.id, name } });
       setEditing(false);
       await onRenamed();
+    } catch (problem) {
+      setError(problem?.message || "Couldn’t rename this folder.");
     } finally {
       setSaving(false);
     }
@@ -66,6 +81,7 @@ export default function FolderRow({ folder, onRenamed }) {
             </button>
             <Link
               to="/rules"
+              onClick={openRules}
               className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/70 bg-card px-2.5 py-1.5 text-[11px] leading-none text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
             >
               Rules
@@ -90,17 +106,29 @@ export default function FolderRow({ folder, onRenamed }) {
             <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
               {folder.count}
             </span>
-            <button
-              type="button"
-              onClick={startEdit}
-              aria-label={`Rename ${folder.name}`}
-              className="shrink-0 rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
-            >
-              <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
-            </button>
+            {folder.system ? (
+              <span className="shrink-0 text-[10px] uppercase tracking-[0.12em] text-muted-foreground/70">
+                System
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={startEdit}
+                aria-label={`Rename ${folder.name}`}
+                className="shrink-0 rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+              >
+                <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </button>
+            )}
           </>
         )}
       </div>
+
+      {error ? (
+        <p role="alert" className="mt-2 pl-4 text-xs leading-relaxed text-destructive">
+          {error}
+        </p>
+      ) : null}
 
       <div className="mt-2 flex flex-wrap items-center gap-1.5 pl-4">
         <span className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground/70">
@@ -112,6 +140,7 @@ export default function FolderRow({ folder, onRenamed }) {
           <Link
             key={rule.id}
             to="/rules"
+            onClick={openRules}
             className="rounded-full border border-border/70 bg-card px-2 py-0.5 text-[11px] leading-tight text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
           >
             {rule.match_value}

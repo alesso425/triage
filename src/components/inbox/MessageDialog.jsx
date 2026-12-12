@@ -6,6 +6,7 @@ import MessageBody from "@/components/inbox/MessageBody";
 import MessageImages from "@/components/inbox/MessageImages";
 import MessageAttachments from "@/components/inbox/MessageAttachments";
 import LinkConfirmDialog from "@/components/inbox/LinkConfirmDialog";
+import ImportanceBadge from "@/components/inbox/ImportanceBadge";
 import { getMessageDetail } from "@/lib/server-fns";
 
 function formatWhen(value) {
@@ -91,6 +92,19 @@ export default function MessageDialog({ mail, onClose }) {
                 <span className="text-muted-foreground"> · {fromEmail}</span>
               ) : null}
             </p>
+            {mail?.reason ? (
+              <div className="mt-3 rounded-xl border border-[#8A6A2F]/20 bg-[#8A6A2F]/5 p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  {mail.importance === "high" ? <ImportanceBadge /> : null}
+                  <p className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#8A6A2F]">
+                    Why Triage flagged this
+                  </p>
+                </div>
+                <p className="mt-2 text-[12px] leading-relaxed text-foreground/85">
+                  {mail.reason}
+                </p>
+              </div>
+            ) : null}
             {to.length ? (
               <p className="mt-1 truncate text-[11px] text-muted-foreground">To {to.join(", ")}</p>
             ) : null}

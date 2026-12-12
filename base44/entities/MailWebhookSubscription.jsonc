@@ -1,0 +1,65 @@
+{
+  "name": "MailWebhookSubscription",
+  "type": "object",
+  "properties": {
+    "visitor_id": {
+      "type": "string",
+      "description": "The visitor whose mailbox change notifications are subscribed."
+    },
+    "source": {
+      "type": "string"
+    },
+    "provider": {
+      "type": "string",
+      "enum": ["outlook"]
+    },
+    "subscription_id": {
+      "type": "string"
+    },
+    "resource": {
+      "type": "string"
+    },
+    "notification_url": {
+      "type": "string"
+    },
+    "client_state_hash": {
+      "type": "string",
+      "description": "SHA-256 of the callback secret; the secret itself is only sent to Microsoft Graph."
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "enabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "last_event_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "pending_event_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "A verified event not yet covered by a successful mailbox sync."
+    },
+    "last_error": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "source",
+    "provider",
+    "subscription_id",
+    "resource",
+    "notification_url",
+    "client_state_hash",
+    "expires_at"
+  ],
+  "rls": {
+    "read": { "user_condition": { "collaborator_role": "editor" } },
+    "create": { "user_condition": { "collaborator_role": "editor" } },
+    "update": { "user_condition": { "collaborator_role": "editor" } },
+    "delete": { "user_condition": { "collaborator_role": "editor" } }
+  }
+}

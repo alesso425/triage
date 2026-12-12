@@ -7,7 +7,6 @@ import {
   SlidersHorizontal,
   Settings2,
   Trash2,
-  Zap,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import MailboxSwitcher from "@/components/layout/MailboxSwitcher";
@@ -18,8 +17,8 @@ const NAV = [
   { to: "/inbox", label: "Inbox", icon: Inbox },
   { to: "/folders", label: "Folders", icon: Folder },
   { to: "/rules", label: "Rules", icon: SlidersHorizontal },
-  { to: "/automation", label: "Automation", icon: Zap },
   { to: "/trash", label: "Trash", icon: Trash2 },
+  { to: "/setup", label: "Settings", icon: Settings2 },
 ];
 
 function NavItem({ item, active }) {
@@ -71,13 +70,6 @@ export default function AppShell() {
         </nav>
         <div className="mt-auto pt-8">
           <MailboxSwitcher accounts={mailboxes.accounts} />
-          <Link
-            to="/setup"
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl border border-border/70 bg-card px-4 py-2.5 text-[12px] text-muted-foreground transition-colors duration-200 hover:border-foreground/30 hover:text-foreground"
-          >
-            <Settings2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-            Setup Triage
-          </Link>
         </div>
       </aside>
 
@@ -87,12 +79,8 @@ export default function AppShell() {
             <span className="font-display text-2xl leading-none">
               Triage<span className="text-[#B4512F]">.</span>
             </span>
-            <span className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-              {mailboxes.accounts.length === 0
-                ? "Not connected"
-                : mailboxes.accounts.map((account) => account.label).join(" · ")}
-            </span>
           </div>
+          <MailboxSwitcher accounts={mailboxes.accounts} compact />
           <nav className="-mx-1 mt-4 flex gap-1 overflow-x-auto pb-2">
             {NAV.map((item) => (
               <NavItem key={item.to} item={item} active={pathname === item.to || (item.to !== "/" && pathname.startsWith(item.to + "/"))} />

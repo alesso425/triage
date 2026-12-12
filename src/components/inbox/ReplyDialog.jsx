@@ -5,10 +5,16 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import ReplyThread from "@/components/inbox/ReplyThread";
 import ReplyAttachments from "@/components/inbox/ReplyAttachments";
-import { getMessageDetail, sendReply } from "@/lib/server-fns";
+import { getMessageDetail, saveMailDraft, sendReply } from "@/lib/server-fns";
 import { base44 } from "@/api/base44Client";
 
-export default function ReplyDialog({ mail, onClose, onSent }) {
+export default function ReplyDialog({
+  mail,
+  draft,
+  onClose,
+  onSent,
+  onDraftSaved,
+}) {
   const mailId = mail?.id || "";
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -19,18 +25,21 @@ export default function ReplyDialog({ mail, onClose, onSent }) {
   const [files, setFiles] = useState([]);
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (!mailId) return undefined;
     let active = true;
     setLoading(true);
-    setBody("");
-    setCc("");
-    setBcc("");
-    setShowCopy(false);
-    setFiles([]);
+    setBody(draft?.body || "");
+    setCc(draft?.cc || "");
+    setBcc(draft?.bcc || "");
+    setShowCopy(Boolean(draft?.cc || draft?.bcc));
+    setFiles(draft?.attachments || []);
     setError("");
+    setSending(false);
+    setSaving(false);
     setDetail(null);
     getMessageDetail({ data: { id: mailId } })
       .then((result) => {
@@ -45,7 +54,7 @@ export default function ReplyDialog({ mail, onClose, onSent }) {
     return () => {
       active = false;
     };
-  }, [mailId]);
+  }, [mailId, draft]);
 
   const attach = async (picked) => {
     const list = Array.from(picked ?? []).slice(0, 5 - files.length);
@@ -71,21 +80,48 @@ export default function ReplyDialog({ mail, onClose, onSent }) {
     setSending(true);
     setError("");
     try {
-      await sendReply({
+      const result = await sendReply({
         data: {
           id: mailId,
           body: body.trim(),
           cc: cc.trim() || undefined,
           bcc: bcc.trim() || undefined,
           attachments: files,
+          draft_id: draft?.id,
         },
       });
-      onSent?.();
+      onSent?.(result);
       onClose();
     } catch (problem) {
       setError(problem?.message || "Couldn’t send the reply.");
     } finally {
       setSending(false);
+    }
+  };
+
+  const save = async () => {
+    if (!mail?.source || saving || sending || uploading) return;
+    setSaving(true);
+    setError("");
+    try {
+      const saved = await saveMailDraft({
+        data: {
+          id: draft?.id,
+          source: mail.source,
+          draft_type: "reply",
+          reply_to_id: mail.id,
+          cc: cc.trim(),
+          bcc: bcc.trim(),
+          body,
+          attachments: files,
+        },
+      });
+      onDraftSaved?.(saved);
+      onClose();
+    } catch (problem) {
+      setError(problem?.message || "Couldn’t save this reply draft.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -172,6 +208,15 @@ export default function ReplyDialog({ mail, onClose, onSent }) {
               className="h-9 rounded-full px-4 text-[12px]"
             >
               Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={save}
+              disabled={!mail?.source || sending || uploading || saving}
+              className="h-9 rounded-full px-4 text-[12px]"
+            >
+              {saving ? "Saving…" : "Save as Draft"}
             </Button>
             <Button
               type="button"

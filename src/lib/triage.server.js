@@ -60,8 +60,17 @@ export async function classifyMessages(base44, messages, folders) {
     response_json_schema: RESPONSE_SCHEMA,
   });
 
-  const results = Array.isArray(response?.results) ? response.results : [];
+  if (!Array.isArray(response?.results)) {
+    throw new Error("The inbox classifier returned an invalid response.");
+  }
+  const results = response.results;
   const byId = new Map(results.map((item) => [item.id, item]));
+  const missingCount = messages.filter((mail) => !byId.has(mail.id)).length;
+  if (missingCount) {
+    throw new Error(
+      `The inbox classifier missed ${missingCount} message${missingCount === 1 ? "" : "s"}; they will be retried on the next sync.`
+    );
+  }
 
   return messages
     .map((mail) => {

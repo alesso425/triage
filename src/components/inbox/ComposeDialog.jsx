@@ -4,10 +4,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import ReplyAttachments from "@/components/inbox/ReplyAttachments";
-import { sendNewMessage } from "@/lib/server-fns";
+import { getMailboxes, saveMailDraft, sendNewMessage } from "@/lib/server-fns";
 import { base44 } from "@/api/base44Client";
 
-export default function ComposeDialog({ open, onClose, onSent }) {
+export default function ComposeDialog({
+  open,
+  draft,
+  onClose,
+  onSent,
+  onDraftSaved,
+}) {
   const [to, setTo] = useState("");
   const [subject, setSubject] = useState("");
   const [cc, setCc] = useState("");
@@ -18,19 +24,51 @@ export default function ComposeDialog({ open, onClose, onSent }) {
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [mailbox, setMailbox] = useState(null);
+  const [mailboxLoading, setMailboxLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setTo("");
-    setSubject("");
-    setCc("");
-    setBcc("");
-    setShowCopy(false);
-    setBody("");
-    setFiles([]);
+    setTo(draft?.to || "");
+    setSubject(draft?.subject || "");
+    setCc(draft?.cc || "");
+    setBcc(draft?.bcc || "");
+    setShowCopy(Boolean(draft?.cc || draft?.bcc));
+    setBody(draft?.body || "");
+    setFiles(draft?.attachments || []);
     setError("");
     setSending(false);
-  }, [open]);
+    setSaving(false);
+  }, [open, draft]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    let active = true;
+    setMailbox(null);
+    setMailboxLoading(true);
+    getMailboxes()
+      .then(({ focused, accounts }) => {
+        if (!active) return;
+        const selected = accounts.find(
+          (account) => account.source === (draft?.source || focused)
+        );
+        if (!selected) {
+          setError("Connect a mailbox before composing an email.");
+          return;
+        }
+        setMailbox(selected);
+      })
+      .catch(() => {
+        if (active) setError("Couldn’t load the selected sending mailbox. Try again.");
+      })
+      .finally(() => {
+        if (active) setMailboxLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, draft?.source]);
 
   const attach = async (picked) => {
     const list = Array.from(picked ?? []).slice(0, 5 - files.length);
@@ -52,26 +90,55 @@ export default function ComposeDialog({ open, onClose, onSent }) {
   };
 
   const send = async () => {
-    if (!to.trim() || !body.trim() || sending) return;
+    if (!mailbox || !to.trim() || !body.trim() || sending) return;
     setSending(true);
     setError("");
     try {
-      await sendNewMessage({
+      const result = await sendNewMessage({
         data: {
+          source: mailbox.source,
           to: to.trim(),
           cc: cc.trim() || undefined,
           bcc: bcc.trim() || undefined,
           subject: subject.trim() || undefined,
           body: body.trim(),
           attachments: files,
+          draft_id: draft?.id,
         },
       });
-      onSent?.();
+      onSent?.(result);
       onClose();
     } catch (problem) {
       setError(problem?.message || "Couldn’t send the email.");
     } finally {
       setSending(false);
+    }
+  };
+
+  const save = async () => {
+    if (!mailbox || saving || sending || uploading) return;
+    setSaving(true);
+    setError("");
+    try {
+      const saved = await saveMailDraft({
+        data: {
+          id: draft?.id,
+          source: mailbox.source,
+          draft_type: "compose",
+          to: to.trim(),
+          cc: cc.trim(),
+          bcc: bcc.trim(),
+          subject: subject.trim(),
+          body,
+          attachments: files,
+        },
+      });
+      onDraftSaved?.(saved);
+      onClose();
+    } catch (problem) {
+      setError(problem?.message || "Couldn’t save this draft.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -97,6 +164,22 @@ export default function ComposeDialog({ open, onClose, onSent }) {
           </div>
 
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-6 py-5">
+            <div className="flex items-center gap-3 rounded-lg border border-foreground/15 bg-secondary/60 px-3 py-2.5">
+              <span className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
+                From
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-[12px] font-medium text-foreground">
+                  {mailboxLoading
+                    ? "Loading mailbox…"
+                    : mailbox?.label || "No mailbox selected"}
+                </p>
+                {mailbox?.email ? (
+                  <p className="truncate text-[11px] text-muted-foreground">{mailbox.email}</p>
+                ) : null}
+              </div>
+            </div>
+
             <div className="flex items-center gap-2 rounded-lg border border-border/70 bg-card px-3 py-2">
               <span className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
                 To
@@ -169,8 +252,17 @@ export default function ComposeDialog({ open, onClose, onSent }) {
             </Button>
             <Button
               type="button"
+              variant="outline"
+              onClick={save}
+              disabled={!mailbox || mailboxLoading || sending || uploading || saving}
+              className="h-9 rounded-full px-4 text-[12px]"
+            >
+              {saving ? "Saving…" : "Save as Draft"}
+            </Button>
+            <Button
+              type="button"
               onClick={send}
-              disabled={!to.trim() || !body.trim() || sending || uploading}
+              disabled={!mailbox || mailboxLoading || !to.trim() || !body.trim() || sending || uploading}
               className="h-9 rounded-full px-4 text-[12px]"
             >
               {sending ? "Sending…" : "Send email"}

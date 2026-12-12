@@ -3,6 +3,7 @@
   "scopes": [
     "Mail.Read",
     "Mail.ReadWrite",
+    "MailboxSettings.ReadWrite",
     "User.Read",
     "offline_access"
   ]

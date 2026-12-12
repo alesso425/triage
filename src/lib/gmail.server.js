@@ -1,4 +1,5 @@
 import { visitorAccessToken } from "@/lib/oauth-tokens.server";
+import { gmailFilterPayload } from "@/lib/mailbox-rules";
 
 const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
 
@@ -18,7 +19,7 @@ export async function gmailRequest(accessToken, path, options = {}) {
 
 // The visitor's own Gmail tokens, from their own Google sign-in.
 export async function getGmailConnection(base44) {
-  const accessToken = await visitorAccessToken(base44, "gmail").catch(() => null);
+  const accessToken = await visitorAccessToken(base44, "gmail");
   return accessToken ? { accessToken } : null;
 }
 
@@ -58,10 +59,10 @@ async function gmailMetadata(accessToken, ids) {
         gmailRequest(
           accessToken,
           `/messages/${id}?format=metadata&metadataHeaders=Subject&metadataHeaders=From`
-        ).catch(() => null)
+        )
       )
     );
-    messages.push(...results.filter(Boolean));
+    messages.push(...results);
   }
 
   return messages;
@@ -71,6 +72,26 @@ export async function fetchGmailInboxMessages(accessToken, max = 30) {
   const list = await gmailRequest(
     accessToken,
     `/messages?maxResults=${max}&q=${encodeURIComponent("in:inbox")}`
+  );
+  const ids = (list?.messages ?? []).map((message) => message.id);
+  return gmailMetadata(accessToken, ids);
+}
+
+export async function searchGmailInboxMessages(accessToken, query, max = 50) {
+  const phrase = String(query || "").replace(/[\r\n]+/g, " ").replace(/\\/g, "\\\\").replace(/"/g, '\\"').trim();
+  if (!phrase) return [];
+  const list = await gmailRequest(
+    accessToken,
+    `/messages?maxResults=${max}&q=${encodeURIComponent(`in:inbox "${phrase}"`)}`
+  );
+  const ids = (list?.messages ?? []).map((message) => message.id);
+  return gmailMetadata(accessToken, ids);
+}
+
+export async function fetchGmailFolderMessages(accessToken, labelId, max = 30) {
+  const list = await gmailRequest(
+    accessToken,
+    `/messages?maxResults=${max}&labelIds=${encodeURIComponent(labelId)}`
   );
   const ids = (list?.messages ?? []).map((message) => message.id);
   return gmailMetadata(accessToken, ids);
@@ -117,6 +138,16 @@ export async function fileGmailMessage(accessToken, messageId, labelId) {
   });
 }
 
+export async function archiveGmailMessage(accessToken, messageId, archiveLabelId) {
+  return gmailRequest(accessToken, `/messages/${messageId}/modify`, {
+    method: "POST",
+    body: JSON.stringify({
+      addLabelIds: archiveLabelId ? [archiveLabelId] : [],
+      removeLabelIds: ["INBOX"],
+    }),
+  });
+}
+
 export async function trashGmailMessage(accessToken, messageId) {
   return gmailRequest(accessToken, `/messages/${messageId}/trash`, { method: "POST" });
 }
@@ -130,6 +161,38 @@ export async function unfileGmailMessage(accessToken, messageId, labelId) {
     method: "POST",
     body: JSON.stringify({ removeLabelIds: [labelId], addLabelIds: ["INBOX"] }),
   });
+}
+
+export async function setGmailMessageReadState(accessToken, messageId, isRead) {
+  return gmailRequest(accessToken, `/messages/${encodeURIComponent(messageId)}/modify`, {
+    method: "POST",
+    body: JSON.stringify(
+      isRead ? { removeLabelIds: ["UNREAD"] } : { addLabelIds: ["UNREAD"] }
+    ),
+  });
+}
+
+export async function saveGmailDraft(accessToken, raw, draftId, threadId = "") {
+  const message = { raw };
+  if (threadId) message.threadId = threadId;
+  const path = draftId
+    ? `/drafts/${encodeURIComponent(draftId)}`
+    : "/drafts";
+  return gmailRequest(accessToken, path, {
+    method: draftId ? "PUT" : "POST",
+    body: JSON.stringify({ message }),
+  });
+}
+
+export async function deleteGmailDraft(accessToken, draftId) {
+  try {
+    return await gmailRequest(accessToken, `/drafts/${encodeURIComponent(draftId)}`, {
+      method: "DELETE",
+    });
+  } catch (error) {
+    if (/\b404\b/.test(error?.message || "")) return null;
+    throw error;
+  }
 }
 
 export async function threadHasSentReply(accessToken, messageId, afterMs) {
@@ -147,6 +210,26 @@ export async function renameGmailLabel(accessToken, labelId, name) {
     method: "PATCH",
     body: JSON.stringify({ name }),
   });
+}
+
+export async function createGmailFilter(accessToken, matchValue, labelId) {
+  const filter = await gmailRequest(accessToken, "/settings/filters", {
+    method: "POST",
+    body: JSON.stringify(gmailFilterPayload(matchValue, labelId)),
+  });
+  if (!filter?.id) throw new Error("Gmail did not return a filter ID.");
+  return [filter.id];
+}
+
+export async function deleteGmailFilter(accessToken, filterId) {
+  try {
+    return await gmailRequest(accessToken, `/settings/filters/${encodeURIComponent(filterId)}`, {
+      method: "DELETE",
+    });
+  } catch (error) {
+    if (!/\b404\b/.test(error?.message || "")) throw error;
+    return null;
+  }
 }
 
 export function toGmailMessageRecord(message, accountEmail, labelNames) {

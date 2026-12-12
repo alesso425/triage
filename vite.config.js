@@ -31,7 +31,17 @@ export default defineConfig({
       optimizeDeps: { include: PREBUNDLE },
       // Source maps for the Worker only, never served: they let Base44 point an error's stack at the app's own
       // files. Without the sources, so the app's code isn't copied into them. The browser build gets none.
-      build: { sourcemap: true, rolldownOptions: { output: { sourcemapExcludeSources: true } } },
+      build: {
+        sourcemap: true,
+        rolldownOptions: {
+          output: { sourcemapExcludeSources: true },
+          onwarn(warning, defaultHandler) {
+            // Vite's CSS post-pass strips CSS modules from the SSR JavaScript output and provides no JS map.
+            if (warning.code === "SOURCEMAP_BROKEN" && warning.plugin === "vite:css-post") return;
+            defaultHandler(warning);
+          },
+        },
+      },
     },
   },
   plugins: [

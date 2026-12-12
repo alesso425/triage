@@ -1,4 +1,5 @@
 import { secrets } from "base44:runtime";
+import { getFreshAccessToken } from "@/lib/oauth-refresh";
 
 // Every visitor signs in with their own Google or Microsoft account against the
 // app owner's OAuth client, and the tokens are stored against that visitor
@@ -11,6 +12,7 @@ const PROVIDERS = {
     scopes: [
       "https://www.googleapis.com/auth/gmail.modify",
       "https://www.googleapis.com/auth/gmail.send",
+      "https://www.googleapis.com/auth/gmail.settings.basic",
       "email",
     ],
     clientId: () => secrets.get("GOOGLE_OAUTH_CLIENT_ID"),
@@ -32,6 +34,7 @@ const PROVIDERS = {
       "User.Read",
       "Mail.Read",
       "Mail.ReadWrite",
+      "MailboxSettings.ReadWrite",
       "Mail.Send",
     ],
     clientId: () => secrets.get("MICROSOFT_OAUTH_CLIENT_ID"),
@@ -97,7 +100,10 @@ async function tokenRequest(provider, body) {
   }
   if (!res.ok || !data?.access_token) {
     const detail = data?.error_description || data?.error || text.slice(0, 160);
-    throw new Error(`${config.label} sign-in failed: ${detail || res.status}`);
+    const error = new Error(`${config.label} sign-in failed: ${detail || res.status}`);
+    error.code = data?.error || "";
+    error.status = res.status;
+    throw error;
   }
   return data;
 }
@@ -162,17 +168,14 @@ export async function visitorAccessToken(base44, provider) {
   const record = await findToken(base44, provider);
   if (!record) return null;
 
-  const expires = new Date(record.expires_at || 0).getTime();
-  if (record.access_token && expires > Date.now() + 60 * 1000) return record.access_token;
-  if (!record.refresh_token) return record.access_token || null;
-
-  const refreshed = await refreshTokens(provider, record.refresh_token).catch(() => null);
-  if (!refreshed?.access_token) return record.access_token || null;
-
-  await base44.asServiceRole.entities.MailOAuthToken.update(record.id, {
-    access_token: refreshed.access_token,
-    refresh_token: refreshed.refresh_token || record.refresh_token,
-    expires_at: expiryFrom(refreshed),
+  return getFreshAccessToken(record, {
+    provider: PROVIDERS[provider].label,
+    refresh: (refreshToken) => refreshTokens(provider, refreshToken),
+    save: (refreshed) =>
+      base44.asServiceRole.entities.MailOAuthToken.update(record.id, {
+        access_token: refreshed.access_token,
+        refresh_token: refreshed.refresh_token || record.refresh_token,
+        expires_at: expiryFrom(refreshed),
+      }),
   });
-  return refreshed.access_token;
 }

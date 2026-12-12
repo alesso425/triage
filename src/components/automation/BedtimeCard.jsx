@@ -1,70 +1,61 @@
 import { useEffect, useState } from "react";
-import { Bell, Moon } from "lucide-react";
+import { Moon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getBedtime, saveBedtime } from "@/lib/server-fns";
 import { labelFor, optionsFor, timeSlots } from "@/lib/time-slots";
 
-// Every five minutes from 6:00 PM to 11:55 PM, matching the evening workflow's check.
 const SLOTS = timeSlots(18, 23);
-
-function friendlyDate(value) {
-  if (!value) return "";
-  const parsed = new Date(`${value}T12:00:00`);
-  if (Number.isNaN(parsed.getTime())) return "";
-  return parsed.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
 
 export default function BedtimeCard() {
   const [enabled, setEnabled] = useState(false);
   const [time, setTime] = useState("21:00");
-  const [lastRun, setLastRun] = useState("");
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    getBedtime().then((data) => {
-      setEnabled(Boolean(data.enabled));
-      setTime(data.time || "21:00");
-      setLastRun(data.lastRun || "");
-    });
+    getBedtime()
+      .then((data) => {
+        setEnabled(Boolean(data.enabled));
+        setTime(data.time || "21:00");
+      })
+      .catch((problem) => setError(problem?.message || "Couldn’t load the evening reminder."));
   }, []);
 
   const save = async (next) => {
     setSaving(true);
+    setError("");
     try {
-      await saveBedtime({ data: { enabled: next.enabled, time: next.time } });
+      await saveBedtime({
+        data: {
+          ...next,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "America/New_York",
+        },
+      });
+      setEnabled(next.enabled);
+      setTime(next.time);
+    } catch (problem) {
+      setError(problem?.message || "Couldn’t save the evening reminder.");
     } finally {
       setSaving(false);
     }
   };
 
-  const flip = () => {
-    const next = !enabled;
-    setEnabled(next);
-    save({ enabled: next, time });
-  };
-
-  const changeTime = (event) => {
-    const next = event.target.value;
-    setTime(next);
-    save({ enabled, time: next });
-  };
-
   const options = optionsFor(SLOTS, time);
 
   return (
-    <div className="mt-4 rounded-2xl border border-border/70 bg-card px-6 py-5">
+    <div className="rounded-2xl border border-border/70 bg-card px-6 py-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-4">
           <Moon className="mt-0.5 h-4 w-4 shrink-0 text-[#5B6B8A]" strokeWidth={1.75} />
           <div>
             <div className="flex items-center gap-3">
-              <p className="text-sm font-medium">Bedtime Triage</p>
+              <p className="text-sm font-medium">Evening reminder</p>
               <button
                 type="button"
-                onClick={flip}
+                onClick={() => save({ enabled: !enabled, time })}
                 disabled={saving}
                 aria-pressed={enabled}
-                aria-label="Turn Bedtime Triage on or off"
+                aria-label="Turn the evening reminder on or off"
                 className={cn(
                   "relative h-5 w-9 shrink-0 rounded-full transition-colors duration-200",
                   enabled ? "bg-[#3F5B4A]" : "bg-border"
@@ -79,25 +70,22 @@ export default function BedtimeCard() {
               </button>
             </div>
             <p className="mt-1 max-w-md text-[13px] leading-relaxed text-muted-foreground">
-              A second pass in the evening — the same folder check, sync and sorting as the morning
-              run — so nothing that arrived during the day is left unfiled.
+              Optionally set an evening check-in before bed.
             </p>
-            <p className="mt-2 flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
-              <Bell className="mt-0.5 h-3 w-3 shrink-0" strokeWidth={2} />
-              <span>
-                “Your Bedtime Triage” arrives on your phone when it finishes — once the app is
-                installed there with notifications allowed.
-              </span>
-            </p>
+            {error ? (
+              <p role="alert" className="mt-2 text-xs text-destructive">
+                {error}
+              </p>
+            ) : null}
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <select
             value={time}
-            onChange={changeTime}
+            onChange={(event) => save({ enabled, time: event.target.value })}
             disabled={saving}
-            aria-label="Bedtime Triage time"
+            aria-label="Evening reminder time"
             className="h-10 rounded-xl border border-border/70 bg-card px-3 text-sm text-foreground outline-none focus:border-foreground/40 disabled:opacity-60"
           >
             {options.map((slot) => (
@@ -116,11 +104,6 @@ export default function BedtimeCard() {
         </div>
       </div>
 
-      {lastRun ? (
-        <p className="mt-3 border-t border-border/60 pt-3 text-[11px] text-muted-foreground">
-          Last ran {friendlyDate(lastRun)}
-        </p>
-      ) : null}
     </div>
   );
 }

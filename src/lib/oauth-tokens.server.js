@@ -10,6 +10,7 @@ const PROVIDERS = {
     authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
     tokenUrl: "https://oauth2.googleapis.com/token",
     scopes: [
+      "openid",
       "https://www.googleapis.com/auth/gmail.modify",
       "https://www.googleapis.com/auth/gmail.send",
       "https://www.googleapis.com/auth/gmail.settings.basic",
@@ -137,11 +138,12 @@ async function findToken(base44, provider) {
 
 // One visitor's tokens for one provider, replaced on a new sign-in. The record
 // carries the visitor id, so two people never share a mailbox.
-export async function saveConnection(base44, provider, tokens, email) {
+export async function saveConnection(base44, provider, tokens, email, subject) {
   const existing = await findToken(base44, provider);
   const data = {
     provider,
     account_email: email || existing?.account_email || "",
+    account_subject: subject || existing?.account_subject || "",
     access_token: tokens.access_token,
     refresh_token: tokens.refresh_token || existing?.refresh_token || "",
     scope: tokens.scope || existing?.scope || "",

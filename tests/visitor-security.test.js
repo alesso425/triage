@@ -85,7 +85,7 @@ test("ownership cannot be changed through update operators or dotted paths", asy
   assert.throws(() => messages.updateMany({}, { $set: { "visitor_id.x": "bob" } }), /ownership/);
 });
 
-test("mail entity rules deny app users every direct operation", async () => {
+test("private record and credential entities deny app users every direct operation", async () => {
   const mailEntities = [
     "MailMessage",
     "MailFolder",
@@ -96,6 +96,7 @@ test("mail entity rules deny app users every direct operation", async () => {
     "MailAccount",
     "MailCredential",
     "MailOAuthToken",
+    "CalendarOAuthToken",
     "TriageSetup",
     "PushSubscription",
     "MailWebhookSubscription",
@@ -106,4 +107,29 @@ test("mail entity rules deny app users every direct operation", async () => {
       assert.deepEqual(schema.rls[operation], { user_condition: { collaborator_role: "editor" } }, `${name}.${operation}`);
     }
   }
+});
+
+test("calendar OAuth tokens are isolated to the current visitor", async () => {
+  const rows = [
+    { id: "alice-calendar", visitor_id: "user:alice", provider: "google" },
+    { id: "bob-calendar", visitor_id: "user:bob", provider: "google" },
+  ];
+  const entity = {
+    filter: async (query) => {
+      const matches = (row, filter) => filter?.$and
+        ? filter.$and.every((part) => matches(row, part))
+        : Object.entries(filter || {}).every(([key, value]) => row[key] === value);
+      return { items: rows.filter((row) => matches(row, query)) };
+    },
+    create: async (data) => data,
+  };
+  const tokens = visitorClientForStoredId(
+    { asServiceRole: { entities: { CalendarOAuthToken: entity } } },
+    "user:alice"
+  ).asServiceRole.entities.CalendarOAuthToken;
+
+  assert.equal((await tokens.filter({ provider: "google" })).items.length, 1);
+  assert.equal((await tokens.get("alice-calendar")).visitor_id, "user:alice");
+  await assert.rejects(tokens.get("bob-calendar"), { status: 404 });
+  assert.equal((await tokens.create({ provider: "outlook" })).visitor_id, "user:alice");
 });

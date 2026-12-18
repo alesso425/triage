@@ -33,7 +33,7 @@ const PRESETS = [
   },
 ];
 
-const EMPTY = { email: "", password: "", host: "", port: "993", label: "" };
+const EMPTY = { email: "", password: "", host: "", label: "" };
 
 export default function ImapConnectDialog({ open, preset = "yahoo", onClose, onConnected }) {
   const [choice, setChoice] = useState(preset);
@@ -67,7 +67,7 @@ export default function ImapConnectDialog({ open, preset = "yahoo", onClose, onC
           label: custom ? form.label.trim() || host : active.label,
           email: form.email.trim(),
           host,
-          port: Number(form.port) || 993,
+          port: 993,
           username: form.email.trim(),
           password: form.password,
         },
@@ -157,18 +157,14 @@ export default function ImapConnectDialog({ open, preset = "yahoo", onClose, onC
                   className="mt-1.5 h-10 rounded-xl"
                 />
               </label>
-              <label>
+              <div>
                 <span className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
-                  Port
+                  Secure IMAP port
                 </span>
-                <Input
-                  value={form.port}
-                  onChange={field("port")}
-                  inputMode="numeric"
-                  placeholder="993"
-                  className="mt-1.5 h-10 rounded-xl"
-                />
-              </label>
+                <p className="mt-1.5 flex h-10 items-center rounded-xl border border-input px-3 text-sm text-muted-foreground">
+                  993
+                </p>
+              </div>
               <label className="sm:col-span-2">
                 <span className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground">
                   Name in the switcher

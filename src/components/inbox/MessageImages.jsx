@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ExternalLink, ImageOff } from "lucide-react";
 import { Image } from "@/components/ui/image";
 import { cn } from "@/lib/utils";
@@ -19,12 +19,18 @@ function Thumb({ src }) {
       src={src}
       alt=""
       className="h-full w-full object-cover"
+      loading="lazy"
+      referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
     />
   );
 }
 
 export default function MessageImages({ images = [], onOpen }) {
+  const [externalImagesAllowed, setExternalImagesAllowed] = useState(false);
+
+  useEffect(() => setExternalImagesAllowed(false), [images]);
+
   return (
     <section>
       <div className="flex items-baseline justify-between gap-3">
@@ -39,7 +45,22 @@ export default function MessageImages({ images = [], onOpen }) {
           No banner or ad images in this email.
         </p>
       ) : (
-        <ul className="mt-3 divide-y divide-border/60 border-y border-border/60">
+        <>
+          {!externalImagesAllowed ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 px-3.5 py-3">
+              <p className="text-[12px] leading-relaxed text-muted-foreground">
+                Images come from external websites and can reveal that you opened this email.
+              </p>
+              <button
+                type="button"
+                onClick={() => setExternalImagesAllowed(true)}
+                className="rounded-full border border-border px-3 py-1.5 text-[11px] text-foreground transition-colors hover:border-foreground/30"
+              >
+                Load images
+              </button>
+            </div>
+          ) : null}
+          <ul className="mt-3 divide-y divide-border/60 border-y border-border/60">
           {images.map((image) => {
             const clickable = Boolean(image.href);
             return (
@@ -54,7 +75,13 @@ export default function MessageImages({ images = [], onOpen }) {
                   )}
                 >
                   <span className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-border/70 bg-secondary">
-                    <Thumb src={image.src} />
+                    {externalImagesAllowed ? (
+                      <Thumb src={image.src} />
+                    ) : (
+                      <span className="flex h-full w-full items-center justify-center bg-secondary">
+                        <ImageOff className="h-4 w-4 text-muted-foreground" strokeWidth={1.5} />
+                      </span>
+                    )}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13px] text-foreground/90">
@@ -75,7 +102,8 @@ export default function MessageImages({ images = [], onOpen }) {
               </li>
             );
           })}
-        </ul>
+          </ul>
+        </>
       )}
     </section>
   );

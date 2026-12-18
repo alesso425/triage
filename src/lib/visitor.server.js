@@ -11,6 +11,7 @@ const SCOPED = new Set([
   "MailAccount",
   "MailCredential",
   "MailOAuthToken",
+  "CalendarOAuthToken",
   "TriageSetup",
   "PushSubscription",
   "MailWebhookSubscription",

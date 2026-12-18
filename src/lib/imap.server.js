@@ -1,4 +1,5 @@
 import { connect } from "node:tls";
+import { normalizeImapConnectionTarget } from "./imap-target.js";
 
 const TIMEOUT_MS = 20000;
 
@@ -114,10 +115,9 @@ export function createClient(socket, io) {
 }
 
 export async function withImap(config, run) {
-  if (!config?.host) throw new Error("This mailbox has no IMAP server configured.");
-  const port = Number(config.port) || 993;
+  const target = normalizeImapConnectionTarget(config?.host, config?.port);
 
-  const socket = connect({ host: config.host, port, servername: config.host });
+  const socket = connect({ host: target.host, port: target.port, servername: target.host });
   try {
     socket.setTimeout?.(TIMEOUT_MS, () => {
       socket.destroy(new Error("The mail server took too long to answer."));

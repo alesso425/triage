@@ -23,7 +23,7 @@ const OTHER = [
 const IMAP_SOURCES = new Set(["aol", "yahoo", "imap"]);
 const IMAP_TONE = "#4F6B63";
 
-export default function MailboxOptions({ accounts = [], onChanged }) {
+export default function MailboxOptions({ accounts = [], allowRestore = false, onChanged }) {
   const [checking, setChecking] = useState("");
   const [imap, setImap] = useState({ open: false, preset: "yahoo" });
   const [note, setNote] = useState("");
@@ -38,16 +38,34 @@ export default function MailboxOptions({ accounts = [], onChanged }) {
     const params = new URLSearchParams(window.location.search);
     const linked = params.get("linked");
     const failed = params.get("link_error");
+    const restored = params.get("restored");
+    const recoveryFailed = params.get("restore_error");
     if (linked) {
       setNote(
         `${linked === "gmail" ? "Gmail" : "Outlook"} is linked — choose this mailbox’s folders below.`
       );
       window.dispatchEvent(new Event("mailboxes:changed"));
       onChanged?.();
+    } else if (restored) {
+      setNote("Your previous Triage workspace has been restored.");
+      window.dispatchEvent(new Event("mailboxes:changed"));
+      onChanged?.();
     } else if (failed) {
       setNote(params.get("reason") || "Couldn’t link that mailbox.");
+    } else if (recoveryFailed) {
+      setNote(
+        recoveryFailed === "cancelled"
+          ? "Workspace recovery was cancelled."
+          : recoveryFailed === "not_configured"
+            ? "Workspace recovery isn’t configured yet."
+            : recoveryFailed === "not_found"
+              ? "No recoverable workspace matched that provider identity. Older OAuth connections may need reauthorization from their original browser session; otherwise connect a mailbox to start a new workspace."
+              : "Couldn’t verify that provider account. Please try again."
+      );
     }
-    if (linked || failed) window.history.replaceState({}, "", window.location.pathname);
+    if (linked || failed || restored || recoveryFailed) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
   }, []);
 
   const gmail = accounts.find((account) => account.source === "gmail");
@@ -68,8 +86,8 @@ export default function MailboxOptions({ accounts = [], onChanged }) {
     scrollTo(result.source);
   };
 
-  // Gmail and Outlook open the visitor's own sign-in. Their tokens are stored
-  // against this browser alone, so the mailbox is theirs and nobody else's.
+  // Gmail and Outlook open the visitor's own sign-in. Their tokens stay in the
+  // visitor's workspace and are never shared with another mailbox account.
   const connect = (source) => {
     if (IMAP_SOURCES.has(source)) {
       setImap({ open: true, preset: source === "imap" ? "custom" : source });
@@ -86,6 +104,20 @@ export default function MailboxOptions({ accounts = [], onChanged }) {
     setNote("");
     setSetupUri("");
     window.location.href = `/api/oauth/${source}/start`;
+  };
+
+  const restore = (source) => {
+    if (ready[source] === false) {
+      setSetupUri(`${window.location.origin}/api/oauth/${source}/callback`);
+      setNote(
+        `Add your ${source === "gmail" ? "Google" : "Microsoft"} OAuth client ID and secret on the Secrets page before trying workspace recovery.`
+      );
+      return;
+    }
+    setChecking(`restore:${source}`);
+    setNote("");
+    setSetupUri("");
+    window.location.href = `/api/oauth/${source}/restore`;
   };
 
   return (
@@ -188,6 +220,34 @@ export default function MailboxOptions({ accounts = [], onChanged }) {
               {setupUri}
             </p>
           ) : null}
+        </div>
+      ) : null}
+
+      {allowRestore ? (
+        <div className="mt-8 max-w-xl border-t border-border/60 pt-5">
+          <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+            Returning to Triage
+          </p>
+          <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
+            Restore a saved workspace by verifying the Google or Microsoft account previously
+            connected to it. This checks account identity only and won’t replace mailbox access.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {[
+              { source: "gmail", label: "Restore with Google" },
+              { source: "outlook", label: "Restore with Microsoft" },
+            ].map((item) => (
+              <button
+                key={item.source}
+                type="button"
+                onClick={() => restore(item.source)}
+                disabled={checking.startsWith("restore:")}
+                className="inline-flex items-center rounded-full border border-border px-4 py-2 text-[12px] text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground disabled:opacity-50"
+              >
+                {checking === `restore:${item.source}` ? "Opening provider…" : item.label}
+              </button>
+            ))}
+          </div>
         </div>
       ) : null}
 

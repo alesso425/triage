@@ -22,6 +22,10 @@
       "type": "string",
       "description": "The address of the mailbox that was authorised."
     },
+    "account_subject": {
+      "type": "string",
+      "description": "Stable provider account identifier used for secure workspace recovery."
+    },
     "access_token": {
       "type": "string",
       "description": "Short-lived OAuth access token. Read by the server only."

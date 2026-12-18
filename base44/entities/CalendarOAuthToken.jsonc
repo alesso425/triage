@@ -1,0 +1,40 @@
+{
+  "name": "CalendarOAuthToken",
+  "type": "object",
+  "properties": {
+    "visitor_id": {
+      "type": "string",
+      "description": "The browser visitor whose calendar consent these tokens belong to."
+    },
+    "provider": {
+      "type": "string",
+      "enum": ["google", "outlook"],
+      "enumColors": ["red", "blue"],
+      "description": "The calendar provider authorized by this visitor."
+    },
+    "access_token": {
+      "type": "string",
+      "description": "Short-lived calendar OAuth access token. Read by the server only."
+    },
+    "refresh_token": {
+      "type": "string",
+      "description": "Used by the server to renew calendar authorization. Never sent to the browser."
+    },
+    "scope": {
+      "type": "string",
+      "description": "The calendar permissions this visitor granted."
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the calendar access token stops working."
+    }
+  },
+  "required": ["provider"],
+  "rls": {
+    "read": { "user_condition": { "collaborator_role": "editor" } },
+    "create": { "user_condition": { "collaborator_role": "editor" } },
+    "update": { "user_condition": { "collaborator_role": "editor" } },
+    "delete": { "user_condition": { "collaborator_role": "editor" } }
+  }
+}

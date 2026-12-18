@@ -19,6 +19,11 @@
       "default": "gmail",
       "description": "The mailbox (provider) whose mail the app is currently showing."
     },
+    "calendar_provider": {
+      "type": "string",
+      "enum": ["google", "outlook", "other", "skip"],
+      "description": "The calendar provider this visitor chose in Setup; calendar authorization is separate from mailbox access."
+    },
     "gmail_connected": {
       "type": "boolean",
       "default": false,

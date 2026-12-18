@@ -7,6 +7,7 @@ import MorningCard from "@/components/automation/MorningCard";
 import ReminderPreferencesCard from "@/components/automation/ReminderPreferencesCard";
 import PushNotificationsCard from "@/components/notifications/PushNotificationsCard";
 import FolderEmailAlerts from "@/components/notifications/FolderEmailAlerts";
+import CalendarProviderChoice from "@/components/setup/CalendarProviderChoice";
 import { completeSetup, getSetupState } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_site/setup")({
@@ -108,7 +109,11 @@ function SetupPage() {
           conditions stay in the Rules tab.
         </p>
       </section>
-      <MailboxOptions accounts={state?.accounts || []} onChanged={reload} />
+      <MailboxOptions
+        accounts={state?.accounts || []}
+        allowRestore={Boolean(state && !state.accounts.length)}
+        onChanged={reload}
+      />
 
       {state?.accounts.map((account) => (
         <div key={account.source} id={`mailbox-${account.source}`} className="scroll-mt-8">
@@ -139,6 +144,7 @@ function SetupPage() {
           </p>
         </div>
       ) : null}
+      {state ? <CalendarProviderChoice value={state.calendarProvider} /> : null}
       {configured ? (
         <section className="mt-14 border-t border-border/60 pt-8">
           <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">

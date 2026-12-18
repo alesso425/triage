@@ -1,10 +1,14 @@
-// Prepares an email body for the in-app reader: strips anything that can run or
-// break the page, takes the images out of the body and returns them as a list.
+import sanitizeHtml from "sanitize-html";
 
-const DROP_BLOCK =
-  /<(script|style|iframe|object|embed|form|textarea|select|button|noscript|svg|math|head)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
-const DROP_TAG =
-  /<\/?(script|style|iframe|object|embed|link|meta|base|input|frame|frameset|applet|template)\b[^>]*>/gi;
+// Email HTML is untrusted. Keep the parser's formatting allow-list, but not
+// embedded images or attributes that can add styles, classes, or new tabs.
+const ALLOWED_TAGS = sanitizeHtml.defaults.allowedTags.filter((tag) => tag !== "img");
+const ALLOWED_ATTRIBUTES = Object.fromEntries(
+  Object.entries(sanitizeHtml.defaults.allowedAttributes).map(([tag, attributes]) => [
+    tag,
+    attributes.filter((attribute) => !["class", "style", "target"].includes(attribute)),
+  ])
+);
 const IMG_TAG = /<img\b[^>]*>/gi;
 
 function attrsOf(tag) {
@@ -25,6 +29,27 @@ function dimension(value) {
 function hostOf(href) {
   try {
     return new URL(href).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
+function safeImageSource(value) {
+  try {
+    const url = new URL(String(value || ""));
+    const hostname = url.hostname.toLowerCase();
+    if (
+      url.protocol !== "https:" ||
+      url.username ||
+      url.password ||
+      hostname.includes(":") ||
+      /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname) ||
+      /(?:^|\.)(localhost|local|internal|lan|home|test|invalid|example)$/.test(hostname) ||
+      hostname.endsWith(".home.arpa")
+    ) {
+      return "";
+    }
+    return url.href;
   } catch {
     return "";
   }
@@ -62,8 +87,8 @@ function collectImages(html) {
   while ((match = IMG_TAG.exec(html))) {
     const tag = match[0];
     const map = attrsOf(tag);
-    const src = String(map.src || "").trim();
-    if (!src || src.startsWith("data:") || src.startsWith("cid:")) continue;
+    const src = safeImageSource(map.src);
+    if (!src) continue;
 
     const width = dimension(map.width);
     const height = dimension(map.height);
@@ -89,12 +114,6 @@ function collectImages(html) {
   return found;
 }
 
-function stripDangerous(html) {
-  return html
-    .replace(/\son[a-z]+\s*=\s*("([^"]*)"|'([^']*)'|[^\s>]+)/gi, "")
-    .replace(/(href|src|action)\s*=\s*(["'])\s*(?:javascript|data|vbscript):[^"']*\2/gi, '$1="#"');
-}
-
 function cleanText(value) {
   return String(value || "")
     .replace(/\r\n/g, "\n")
@@ -109,9 +128,13 @@ export function prepareMailBody(html, text) {
     return { html: "", text: cleanText(text), images: [] };
   }
 
-  let working = source.replace(DROP_BLOCK, "").replace(DROP_TAG, "");
-  const images = collectImages(working);
-  working = stripDangerous(working.replace(IMG_TAG, ""));
+  const images = collectImages(source);
+  const working = sanitizeHtml(source.replace(IMG_TAG, ""), {
+    allowedTags: ALLOWED_TAGS,
+    allowedAttributes: ALLOWED_ATTRIBUTES,
+    allowedSchemes: ["http", "https"],
+    allowProtocolRelative: false,
+  });
 
   return { html: working, text: "", images };
 }

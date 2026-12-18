@@ -1,4 +1,5 @@
 import { visitorAccessToken } from "@/lib/oauth-tokens.server";
+import { getOAuthAccountIdentity } from "@/lib/oauth-identity.server";
 import { gmailFilterPayload } from "@/lib/mailbox-rules";
 
 const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
@@ -24,8 +25,15 @@ export async function getGmailConnection(base44) {
 }
 
 export async function fetchGmailAccount(accessToken) {
-  const profile = await gmailRequest(accessToken, "/profile");
-  return { name: "", email: profile?.emailAddress || "" };
+  const [profile, identity] = await Promise.all([
+    gmailRequest(accessToken, "/profile"),
+    getOAuthAccountIdentity("gmail", accessToken),
+  ]);
+  return {
+    name: "",
+    email: profile?.emailAddress || "",
+    subject: identity?.subject || "",
+  };
 }
 
 export async function fetchGmailLabels(accessToken) {

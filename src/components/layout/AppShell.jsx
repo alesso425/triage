@@ -7,6 +7,7 @@ import {
   SlidersHorizontal,
   Settings2,
   Trash2,
+  CalendarDays,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import MailboxSwitcher from "@/components/layout/MailboxSwitcher";
@@ -15,6 +16,7 @@ import { getMailboxes } from "@/lib/server-fns";
 const NAV = [
   { to: "/", label: "Today", icon: LayoutDashboard },
   { to: "/inbox", label: "Inbox", icon: Inbox },
+  { to: "/calendar", label: "Calendar", icon: CalendarDays },
   { to: "/folders", label: "Folders", icon: Folder },
   { to: "/rules", label: "Rules", icon: SlidersHorizontal },
   { to: "/trash", label: "Trash", icon: Trash2 },

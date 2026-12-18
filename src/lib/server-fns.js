@@ -5,7 +5,9 @@ import * as mailboxHandlers from "@/lib/server-fns.mailbox.server";
 import * as syncHandlers from "@/lib/server-fns.sync.server";
 import * as rulesHandlers from "@/lib/server-fns.rules.server";
 import * as notificationHandlers from "@/lib/server-fns.notifications.server";
+import * as calendarHandlers from "@/lib/server-fns.calendar.server";
 import { isAllowedPushEndpoint } from "@/lib/web-push.server";
+import { CALENDAR_PROVIDER_VALUES } from "@/lib/calendar-provider";
 
 export const getMailboxes = createServerFn({ method: "GET" })
   .handler((...args) => inboxHandlers.getMailboxes(...args));
@@ -167,6 +169,49 @@ export const getStartTarget = createServerFn({ method: "GET" })
 export const getSetupState = createServerFn({ method: "GET" })
   .handler((...args) => mailboxHandlers.getSetupState(...args));
 
+export const saveCalendarProvider = createServerFn({ method: "POST" })
+  .validator(z.object({ provider: z.enum(CALENDAR_PROVIDER_VALUES) }))
+  .handler((...args) => mailboxHandlers.saveCalendarProvider(...args));
+
+export const getCalendarState = createServerFn({ method: "GET" })
+  .handler((...args) => calendarHandlers.getCalendarState(...args));
+
+export const getCalendars = createServerFn({ method: "GET" })
+  .handler((...args) => calendarHandlers.getCalendars(...args));
+
+export const getCalendarEvents = createServerFn({ method: "GET" })
+  .validator(z.object({
+    calendarId: z.string().min(1).max(512),
+    start: z.string().min(1).max(40),
+    end: z.string().min(1).max(40),
+  }))
+  .handler((...args) => calendarHandlers.getCalendarEvents(...args));
+
+const calendarEventInput = z.object({
+  calendarId: z.string().min(1).max(512),
+  title: z.string().trim().min(1).max(180),
+  allDay: z.boolean(),
+  start: z.string().min(1).max(40),
+  end: z.string().min(1).max(40),
+  description: z.string().max(8000).optional(),
+  location: z.string().max(500).optional(),
+});
+
+export const createCalendarEvent = createServerFn({ method: "POST" })
+  .validator(calendarEventInput)
+  .handler((...args) => calendarHandlers.createCalendarEvent(...args));
+
+export const updateCalendarEvent = createServerFn({ method: "POST" })
+  .validator(calendarEventInput.extend({ eventId: z.string().min(1).max(512) }))
+  .handler((...args) => calendarHandlers.updateCalendarEvent(...args));
+
+export const deleteCalendarEvent = createServerFn({ method: "POST" })
+  .validator(z.object({
+    calendarId: z.string().min(1).max(512),
+    eventId: z.string().min(1).max(512),
+  }))
+  .handler((...args) => calendarHandlers.deleteCalendarEvent(...args));
+
 export const completeSetup = createServerFn({ method: "POST" })
   .validator(
     z.object({
@@ -189,7 +234,7 @@ export const connectImapMailbox = createServerFn({ method: "POST" })
       label: z.string().min(1).max(40),
       email: z.string().min(3).max(120),
       host: z.string().min(3).max(120),
-      port: z.number().int().min(1).max(65535),
+      port: z.number().int().refine((port) => port === 993, "Only secure IMAP port 993 is supported."),
       username: z.string().min(1).max(120),
       password: z.string().min(1).max(200),
     })

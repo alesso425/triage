@@ -88,8 +88,12 @@ export async function fetchMailFolders(accessToken) {
 }
 
 export async function fetchAccount(accessToken) {
-  const me = await graphRequest(accessToken, "/me?$select=displayName,mail,userPrincipalName");
-  return { name: me?.displayName || "", email: me?.mail || me?.userPrincipalName || "" };
+  const me = await graphRequest(accessToken, "/me?$select=id,displayName,mail,userPrincipalName");
+  return {
+    name: me?.displayName || "",
+    email: me?.mail || me?.userPrincipalName || "",
+    subject: me?.id || "",
+  };
 }
 
 export async function ensureFolder(accessToken, name, knownFolders) {

@@ -10,7 +10,6 @@ import {
   getSourceEntry,
   getSources,
   hasConnectedMailbox,
-  isSetupComplete,
   loadFolders,
   loadSetup,
   providerFolders,
@@ -21,6 +20,7 @@ import {
 import { isConfigured } from "@/lib/oauth-tokens.server";
 import { removeOutlookSubscription } from "@/lib/outlook-subscriptions.server";
 import { visitorClient } from "@/lib/visitor.server";
+import { saveCalendarProviderPreference } from "@/lib/calendar-preference.server";
 
 export const setFocusedMailbox = async ({ data, context }) => {
     const base44 = visitorClient(context.getBase44());
@@ -115,9 +115,9 @@ export const getStartTarget = async ({ context }) => {
 export const getSetupState = async ({ context }) => {
     const base44 = visitorClient(context.getBase44());
     const sources = await getSources(base44);
-    const [folders, setupComplete] = await Promise.all([
+    const [folders, setup] = await Promise.all([
       loadFolders(base44),
-      isSetupComplete(base44),
+      loadSetup(base44),
     ]);
 
     const accounts = [];
@@ -136,8 +136,15 @@ export const getSetupState = async ({ context }) => {
       });
     }
 
-    return { complete: setupComplete, accounts };
+    return {
+      complete: Boolean(setup?.setup_complete),
+      calendarProvider: setup?.calendar_provider || "",
+      accounts,
+    };
   };
+
+export const saveCalendarProvider = async ({ data, context }) =>
+  saveCalendarProviderPreference(visitorClient(context.getBase44()), data.provider);
 
 export const completeSetup = async ({ data, context }) => {
     const base44 = visitorClient(context.getBase44());
@@ -217,6 +224,9 @@ export const completeSetup = async ({ data, context }) => {
       setup_complete: true,
       folder_count: records.length,
       focused_source: focused,
+      ...(previous?.calendar_provider
+        ? { calendar_provider: previous.calendar_provider }
+        : {}),
       gmail_connected: Boolean(previous?.gmail_connected),
       outlook_connected: Boolean(previous?.outlook_connected),
       sync_claim_id: previous?.sync_claim_id || "",

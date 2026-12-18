@@ -6,16 +6,11 @@ import {
   setCookie,
   setResponseStatus,
 } from "@tanstack/react-start/server";
-
-const VISITOR_COOKIE = "__Host-triage-visitor";
-const VISITOR_COOKIE_OPTIONS = {
-  httpOnly: true,
-  secure: true,
-  sameSite: "lax",
-  path: "/",
-  maxAge: 60 * 60 * 24 * 365,
-};
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+import {
+  VISITOR_COOKIE,
+  VISITOR_COOKIE_OPTIONS,
+  VISITOR_UUID_PATTERN,
+} from "@/lib/visitor-cookie";
 
 function withLocalBase44Headers(request) {
   const appId = import.meta.env.DEV ? import.meta.env.VITE_BASE44_APP_ID : null;
@@ -30,7 +25,7 @@ function withLocalBase44Headers(request) {
 
 function getVisitorId() {
   const existing = getCookie(VISITOR_COOKIE);
-  if (existing && UUID_PATTERN.test(existing)) return existing;
+  if (existing && VISITOR_UUID_PATTERN.test(existing)) return existing;
 
   const visitorId = crypto.randomUUID();
   setCookie(VISITOR_COOKIE, visitorId, VISITOR_COOKIE_OPTIONS);

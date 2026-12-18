@@ -8,6 +8,7 @@ A full-stack Base44 app: [TanStack Start](https://tanstack.com/start) (React 19,
 | --- | --- |
 | `/` | `src/routes/_site/index.jsx` — the Triage home page |
 | `/setup` | `src/routes/_site/setup.jsx` — initial mailbox setup |
+| `/calendar` | `src/routes/_site/calendar.jsx` — the selected Google or Outlook calendar |
 
 ## Run locally
 
@@ -20,11 +21,28 @@ base44 link    # one-time per clone
 base44 dev     # local backend + app together
 ```
 
-Keep the terminal running and open the frontend **Local** URL printed in the terminal in your browser (normally `http://localhost:5173/`; use the printed URL if the port differs). First-time visitors are redirected to `/setup`, where they connect their mailbox accounts; there is no separate app sign-in. Mailboxes and app data are scoped to a long-lived, HttpOnly browser session, so clearing that browser's cookies starts a new workspace. Stop the server with Ctrl+C.
+Keep the terminal running and open the frontend **Local** URL printed in the terminal in your browser (normally `http://localhost:5173/`; use the printed URL if the port differs). First-time visitors are redirected to `/setup`, where they connect their mailbox accounts; there is no separate Triage password or account sign-in. Mailboxes and app data are scoped to a long-lived, HttpOnly browser cookie. If browser site data is cleared, Setup can restore a workspace by verifying its previously connected Google or Microsoft account; this does not replace the saved mailbox token. IMAP-only workspaces cannot use provider recovery and require reconnecting the mailbox. Stop the server with Ctrl+C.
+
+## Security notes
+
+- Visitors cannot read mailbox credentials or OAuth tokens directly through the app; server-side records are scoped to the visitor workspace.
+- Workspace recovery matches stable Google or Microsoft account identifiers, not email addresses. Older OAuth records without that identifier remain usable, but must be reauthorized while their original browser session is available to enable recovery; if that session is already lost, those records cannot be recovered securely.
+- Custom IMAP connections use TLS on port `993` only and reject IP literals and local hostnames. Email HTML is sanitized, and remote images are blocked until the visitor chooses to load them.
 
 Do not open a source file directly in the browser: this app requires the development server and Base44 backend. If the server does not start, check the terminal output and confirm the project is linked to Base44.
 
 `base44 link` stores the selected app ID in `base44/.app.jsonc`. When you run `base44 dev`, the CLI passes that ID to Vite as `VITE_BASE44_APP_ID`; you do not need to enter it separately. Start with `base44 dev`, not `npm run dev`, so the frontend receives the ID and the local backend is started. If the ID error persists, check the command and the full terminal or browser error without sharing credentials.
+
+## Calendar OAuth setup
+
+Calendar access is authorized separately from mailbox access. Keep the existing `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `MICROSOFT_OAUTH_CLIENT_ID`, and `MICROSOFT_OAUTH_CLIENT_SECRET` secrets in the Base44 dashboard, and add these callback URLs to the corresponding provider OAuth app (using the exact origin for each environment that performs OAuth):
+
+```text
+https://<app-origin>/api/calendar/oauth/google/callback
+https://<app-origin>/api/calendar/oauth/outlook/callback
+```
+
+For local OAuth testing, register the corresponding `http://localhost:<port>/api/calendar/oauth/<provider>/callback` URLs using the port printed by `base44 dev`. Enable the Google Calendar API and allow `https://www.googleapis.com/auth/calendar.events` and `https://www.googleapis.com/auth/calendar.calendarlist.readonly`. In the Microsoft Entra app registration, add the delegated `Calendars.ReadWrite` permission and grant the consent required by that tenant. The calendar consent does not add Gmail or Microsoft Mail scopes; those remain in the separate mailbox flow.
 
 ## Build and publish
 

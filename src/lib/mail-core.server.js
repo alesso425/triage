@@ -54,6 +54,7 @@ import {
   withImap,
 } from "@/lib/imap.server";
 import { clearConnection } from "@/lib/oauth-tokens.server";
+import { normalizeImapConnectionTarget } from "@/lib/imap-target";
 import { rulesForSource } from "@/lib/mailbox-rules";
 import { classifyMessages } from "@/lib/triage.server";
 import { executeMailboxActions } from "@/lib/automation-actions";
@@ -1081,21 +1082,16 @@ export async function runSync(base44, pushSubject, sourceFilter, appOrigin) {
 // Signs in, confirms the server answers, then stores the mailbox. The password
 // goes to a record only the server reads; the browser never gets it back.
 export async function connectImapAccount(base44, input) {
-  const host = input.host.trim().toLowerCase();
-  if (!/^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$/.test(host)) {
-    throw new Error("Enter the mail server name, for example imap.example.com.");
-  }
-
+  const target = normalizeImapConnectionTarget(input.host, input.port);
   const config = {
-    host,
-    port: Number(input.port) || 993,
+    ...target,
     username: (input.username || input.email).trim(),
     password: input.password,
   };
 
-  const folders = await listImapFolders(config).catch((error) => {
+  const folders = await listImapFolders(config).catch(() => {
     throw new Error(
-      `Couldn’t sign in to ${config.host}. Check the password (some providers need an app password) — ${error?.message || "the server refused the connection"}`
+      `Couldn’t sign in to ${config.host}. Check the password and confirm the provider supports secure IMAP on port 993.`
     );
   });
   if (!folders.length) throw new Error("Signed in, but that mailbox returned no folders.");

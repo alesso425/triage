@@ -109,12 +109,31 @@ function TodayPage() {
     load(true);
   }, [load]);
 
+  // Acting on a message updates Today in place: re-reading the whole dashboard
+  // after every action is what used to burn through the entity rate limit.
+  const dropMail = (mail, { filed = false, deleted = false } = {}) =>
+    setState((prev) => {
+      const inReplies = (prev.replies ?? []).some((item) => item.id === mail.id);
+      const inTracked = (prev.tracked ?? []).some((item) => item.id === mail.id);
+      const stats = { ...prev.stats };
+      if (inReplies) stats.replies = Math.max(0, (stats.replies || 0) - 1);
+      if (inTracked) stats.tracked = Math.max(0, (stats.tracked || 0) - 1);
+      if (filed) stats.filed = (stats.filed || 0) + 1;
+      if (deleted) stats.total = Math.max(0, (stats.total || 0) - 1);
+      return {
+        ...prev,
+        replies: (prev.replies ?? []).filter((item) => item.id !== mail.id),
+        tracked: (prev.tracked ?? []).filter((item) => item.id !== mail.id),
+        stats,
+      };
+    });
+
   const move = async (mail, folder) => {
     setBusyId(mail.id);
     setActionError("");
     try {
       await fileMessage({ data: { id: mail.id, folder } });
-      await load();
+      dropMail(mail, { filed: true });
       setOpenId(null);
     } catch (problem) {
       setActionError(problem?.message || "Couldn’t move this email.");
@@ -128,7 +147,26 @@ function TodayPage() {
     setActionError("");
     try {
       await markHandled({ data: { id: mail.id } });
-      await load();
+      setState((prev) => {
+        const inReplies = (prev.replies ?? []).some((item) => item.id === mail.id);
+        const becomesTracked =
+          inReplies && mail.importance === "high" && !mail.tracking_dismissed;
+        return {
+          ...prev,
+          replies: (prev.replies ?? []).filter((item) => item.id !== mail.id),
+          tracked: becomesTracked
+            ? [
+                { ...mail, needs_reply: false },
+                ...(prev.tracked ?? []).filter((item) => item.id !== mail.id),
+              ]
+            : prev.tracked,
+          stats: {
+            ...prev.stats,
+            replies: inReplies ? Math.max(0, (prev.stats.replies || 0) - 1) : prev.stats.replies,
+            tracked: becomesTracked ? (prev.stats.tracked || 0) + 1 : prev.stats.tracked,
+          },
+        };
+      });
       setOpenId(null);
     } catch (problem) {
       setActionError(problem?.message || "Couldn’t update this email.");
@@ -142,7 +180,7 @@ function TodayPage() {
     setActionError("");
     try {
       await deleteMessage({ data: { id: mail.id } });
-      await load();
+      dropMail(mail, { deleted: true });
       setOpenId(null);
     } catch (problem) {
       setActionError(problem?.message || "Couldn’t delete this email.");
@@ -155,7 +193,17 @@ function TodayPage() {
     setBusyId(mail.id);
     try {
       await dismissTracking({ data: { id: mail.id } });
-      await load();
+      setState((prev) => {
+        const inTracked = (prev.tracked ?? []).some((item) => item.id === mail.id);
+        return {
+          ...prev,
+          tracked: (prev.tracked ?? []).filter((item) => item.id !== mail.id),
+          stats: {
+            ...prev.stats,
+            tracked: inTracked ? Math.max(0, (prev.stats.tracked || 0) - 1) : prev.stats.tracked,
+          },
+        };
+      });
     } finally {
       setBusyId(null);
     }
@@ -165,8 +213,23 @@ function TodayPage() {
     setBusyId(mail.id);
     setActionError("");
     try {
-      await setReadState({ data: { id: mail.id, is_read: !mail.is_read } });
-      await load();
+      const nextRead = !mail.is_read;
+      await setReadState({ data: { id: mail.id, is_read: nextRead } });
+      setState((prev) => {
+        const patch = (list) =>
+          (list ?? []).map((item) =>
+            item.id === mail.id ? { ...item, is_read: nextRead } : item
+          );
+        return {
+          ...prev,
+          replies: patch(prev.replies),
+          tracked: patch(prev.tracked),
+          stats: {
+            ...prev.stats,
+            unread: Math.max(0, (prev.stats.unread || 0) + (nextRead ? -1 : 1)),
+          },
+        };
+      });
     } catch (problem) {
       setActionError(problem?.message || "Couldn’t update the read state.");
     } finally {

@@ -21,7 +21,12 @@
     },
     "calendar_provider": {
       "type": "string",
-      "enum": ["google", "outlook", "other", "skip"],
+      "enum": [
+        "google",
+        "outlook",
+        "other",
+        "skip"
+      ],
       "description": "The calendar provider this visitor chose in Setup; calendar authorization is separate from mailbox access."
     },
     "gmail_connected": {
@@ -80,13 +85,20 @@
       "type": "string",
       "description": "Most recent mailbox sync failure summary, if any."
     },
+    "replies_checked_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the Sent folder was last checked for answers, so the inbox doesn't repeat that check on every load."
+    },
     "bedtime_last_run": {
       "type": "string",
       "description": "Local date (YYYY-MM-DD) the Bedtime Triage last ran."
     },
     "dismissed_rule_suggestions": {
       "type": "array",
-      "items": { "type": "string" },
+      "items": {
+        "type": "string"
+      },
       "description": "Suggestion IDs dismissed by this visitor."
     }
   },
@@ -94,9 +106,25 @@
     "setup_complete"
   ],
   "rls": {
-    "read": { "user_condition": { "collaborator_role": "editor" } },
-    "create": { "user_condition": { "collaborator_role": "editor" } },
-    "update": { "user_condition": { "collaborator_role": "editor" } },
-    "delete": { "user_condition": { "collaborator_role": "editor" } }
+    "read": {
+      "user_condition": {
+        "collaborator_role": "editor"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "collaborator_role": "editor"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "collaborator_role": "editor"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "collaborator_role": "editor"
+      }
+    }
   }
 }

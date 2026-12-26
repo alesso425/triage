@@ -598,8 +598,19 @@ export const getInboxView = async ({ data, context }) => {
     const pageSize = PAGE_SIZES.includes(data?.pageSize) ? data.pageSize : PAGE_SIZES[0];
     const segment = data?.segment || "all";
     const quickFilter = data?.quickFilter || "all";
-    if (!mailbox?.error && !needle) {
+    // Checking the Sent folder for answers is the slowest part of this view, so
+    // it runs every few minutes instead of on every page and segment change.
+    const REPLY_CHECK_MS = 5 * 60 * 1000;
+    const lastCheck = setup?.replies_checked_at ? Date.parse(setup.replies_checked_at) : 0;
+    const checkDue =
+      !setup?.id || !Number.isFinite(lastCheck) || Date.now() - lastCheck > REPLY_CHECK_MS;
+    if (!mailbox?.error && !needle && checkDue) {
       await clearAnsweredReplies(base44, selectedSource, sources);
+      if (setup?.id) {
+        await base44.asServiceRole.entities.TriageSetup.update(setup.id, {
+          replies_checked_at: new Date().toISOString(),
+        });
+      }
     }
 
     // Only mail still sitting in the inbox needs a decision. Anything already
@@ -706,4 +717,3 @@ export const getInboxView = async ({ data, context }) => {
         .map((folder) => ({ name: folder.name, tint: folder.tint || "#8A8A85" })),
     };
   };
-

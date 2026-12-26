@@ -50,22 +50,22 @@
   "rls": {
     "read": {
       "user_condition": {
-        "collaborator_role": "editor"
+        "role": "admin"
       }
     },
     "create": {
       "user_condition": {
-        "collaborator_role": "editor"
+        "role": "admin"
       }
     },
     "update": {
       "user_condition": {
-        "collaborator_role": "editor"
+        "role": "admin"
       }
     },
     "delete": {
       "user_condition": {
-        "collaborator_role": "editor"
+        "role": "admin"
       }
     }
   }

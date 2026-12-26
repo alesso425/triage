@@ -8,8 +8,14 @@
     },
     "provider": {
       "type": "string",
-      "enum": ["google", "outlook"],
-      "enumColors": ["red", "blue"],
+      "enum": [
+        "google",
+        "outlook"
+      ],
+      "enumColors": [
+        "red",
+        "blue"
+      ],
       "description": "The calendar provider authorized by this visitor."
     },
     "access_token": {
@@ -34,11 +40,29 @@
       "description": "When the calendar access token stops working."
     }
   },
-  "required": ["provider"],
+  "required": [
+    "provider"
+  ],
   "rls": {
-    "read": { "user_condition": { "collaborator_role": "editor" } },
-    "create": { "user_condition": { "collaborator_role": "editor" } },
-    "update": { "user_condition": { "collaborator_role": "editor" } },
-    "delete": { "user_condition": { "collaborator_role": "editor" } }
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
   }
 }

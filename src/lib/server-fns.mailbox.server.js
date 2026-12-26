@@ -140,8 +140,9 @@ export const saveCalendarProvider = async ({ data, context }) =>
 
 export const completeSetup = async ({ data, context }) => {
     const base44 = visitorClient(context.getBase44());
-    const sources = await getSources(base44);
-    const { focused } = await getFocus(base44);
+    // getFocus already resolves the connected mailboxes, so the provider account
+    // lookups behind getSources only run once for this save.
+    const { focused, sources } = await getFocus(base44);
     const previousFolders = await loadFolders(base44);
     const previousFolderMap = new Map(
       previousFolders.map((folder) => [
@@ -242,4 +243,3 @@ export const connectImapMailbox = async ({ data, context }) => connectImapAccoun
 
 // Disconnecting works for every mailbox type and only touches this visitor's
 // own mail, folders, rules and trash.
-

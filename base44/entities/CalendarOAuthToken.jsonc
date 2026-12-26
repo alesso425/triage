@@ -24,6 +24,10 @@
       "type": "string",
       "description": "The calendar permissions this visitor granted."
     },
+    "permissions_confirmed": {
+      "type": "boolean",
+      "description": "Whether the visitor completed the current calendar and contacts permission request."
+    },
     "expires_at": {
       "type": "string",
       "format": "date-time",

@@ -1,5 +1,5 @@
 import { secrets } from "base44:runtime";
-import { getFreshAccessToken } from "@/lib/oauth-refresh";
+import { createOAuthAccessTokenSession } from "@/lib/oauth-refresh";
 
 // Every visitor signs in with their own Google or Microsoft account against the
 // app owner's OAuth client, and the tokens are stored against that visitor
@@ -163,21 +163,26 @@ export async function connectedAccountEmail(base44, provider) {
   return record?.account_email || "";
 }
 
-// A live access token for this visitor, renewed with their own refresh token
-// when it has expired. Null when they never linked that mailbox.
-export async function visitorAccessToken(base44, provider) {
+// A visitor token session renews expired access and retries one provider 401.
+export async function visitorAccessTokenSession(base44, provider) {
   if (!isProvider(provider)) return null;
   const record = await findToken(base44, provider);
   if (!record) return null;
 
-  return getFreshAccessToken(record, {
+  return createOAuthAccessTokenSession(record, {
     provider: PROVIDERS[provider].label,
     refresh: (refreshToken) => refreshTokens(provider, refreshToken),
-    save: (refreshed) =>
-      base44.asServiceRole.entities.MailOAuthToken.update(record.id, {
-        access_token: refreshed.access_token,
-        refresh_token: refreshed.refresh_token || record.refresh_token,
-        expires_at: expiryFrom(refreshed),
-      }),
+    save: (refreshed) => base44.asServiceRole.entities.MailOAuthToken.update(record.id, {
+      access_token: refreshed.access_token,
+      refresh_token: refreshed.refresh_token || record.refresh_token,
+      scope: refreshed.scope || record.scope || "",
+      expires_at: expiryFrom(refreshed),
+    }),
   });
+}
+
+// A live access token for this visitor, renewed when it has expired.
+export async function visitorAccessToken(base44, provider) {
+  const session = await visitorAccessTokenSession(base44, provider);
+  return session?.accessToken || null;
 }

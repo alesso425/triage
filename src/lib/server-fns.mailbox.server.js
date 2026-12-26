@@ -21,6 +21,7 @@ import { isConfigured } from "@/lib/oauth-tokens.server";
 import { removeOutlookSubscription } from "@/lib/outlook-subscriptions.server";
 import { visitorClient } from "@/lib/visitor.server";
 import { saveCalendarProviderPreference } from "@/lib/calendar-preference.server";
+import { buildMailboxSetupAccounts } from "@/lib/mailbox-setup-state";
 
 export const setFocusedMailbox = async ({ data, context }) => {
     const base44 = visitorClient(context.getBase44());
@@ -120,21 +121,12 @@ export const getSetupState = async ({ context }) => {
       loadSetup(base44),
     ]);
 
-    const accounts = [];
-    for (const entry of sortGmailFirst(sources)) {
-      const existing = await providerFolders(entry);
-      const existingNames = new Set(existing.map((item) => item.name.toLowerCase()));
-      accounts.push({
-        source: entry.source,
-        label: entry.label,
-        email: entry.account?.email || "",
-        existing,
-        chosen: folders
-          .filter((folder) => (folder.source || "outlook") === entry.source)
-          .map((folder) => folder.name),
-        suggestions: SUGGESTED_FOLDERS.filter((name) => !existingNames.has(name.toLowerCase())),
-      });
-    }
+    const accounts = await buildMailboxSetupAccounts({
+      sources: sortGmailFirst(sources),
+      folders,
+      suggestedFolders: SUGGESTED_FOLDERS,
+      fetchProviderFolders: providerFolders,
+    });
 
     return {
       complete: Boolean(setup?.setup_complete),

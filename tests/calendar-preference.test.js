@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { saveCalendarProviderPreference } from "../src/lib/calendar-preference.server.js";
+import { CALENDAR_PROVIDER_VALUES } from "../src/lib/calendar-provider.js";
 import { visitorClientForStoredId } from "../src/lib/visitor.server.js";
 
 function makeSetupClient(rows = []) {
@@ -45,15 +46,52 @@ test("saves the skip choice to a new visitor-owned setup record", async () => {
   ]);
 });
 
-test("updates only the current visitor's calendar preference", async () => {
+test("accepts all four Setup calendar choices", async () => {
+  assert.deepEqual(CALENDAR_PROVIDER_VALUES, ["google", "outlook", "other", "skip"]);
+
+  for (const provider of CALENDAR_PROVIDER_VALUES) {
+    const rows = [];
+    await saveCalendarProviderPreference(makeSetupClient(rows), provider);
+    assert.equal(rows[0].calendar_provider, provider);
+  }
+});
+
+test("updates only the current visitor's calendar preference without changing setup or mailbox fields", async () => {
   const rows = [
-    { id: "alice-setup", visitor_id: "user:alice", setup_complete: true, calendar_provider: "google" },
+    {
+      id: "alice-setup",
+      visitor_id: "user:alice",
+      setup_complete: true,
+      folder_count: 4,
+      focused_source: "outlook",
+      gmail_connected: true,
+      outlook_connected: true,
+      morning_time: "08:00",
+      timezone: "America/Los_Angeles",
+      calendar_provider: "google",
+    },
     { id: "bob-setup", visitor_id: "user:bob", setup_complete: true, calendar_provider: "outlook" },
   ];
   await saveCalendarProviderPreference(makeSetupClient(rows), "other");
 
-  assert.equal(rows[0].calendar_provider, "other");
-  assert.equal(rows[1].calendar_provider, "outlook");
+  assert.deepEqual(rows[0], {
+    id: "alice-setup",
+    visitor_id: "user:alice",
+    setup_complete: true,
+    folder_count: 4,
+    focused_source: "outlook",
+    gmail_connected: true,
+    outlook_connected: true,
+    morning_time: "08:00",
+    timezone: "America/Los_Angeles",
+    calendar_provider: "other",
+  });
+  assert.deepEqual(rows[1], {
+    id: "bob-setup",
+    visitor_id: "user:bob",
+    setup_complete: true,
+    calendar_provider: "outlook",
+  });
 });
 
 test("rejects unsupported calendar provider values", async () => {

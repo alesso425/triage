@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { AlertCircle, Loader2, RotateCcw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { AlertCircle, CalendarPlus, Loader2, RotateCcw } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import MessageBody from "@/components/inbox/MessageBody";
@@ -7,7 +8,8 @@ import MessageImages from "@/components/inbox/MessageImages";
 import MessageAttachments from "@/components/inbox/MessageAttachments";
 import LinkConfirmDialog from "@/components/inbox/LinkConfirmDialog";
 import ImportanceBadge from "@/components/inbox/ImportanceBadge";
-import { getMessageDetail } from "@/lib/server-fns";
+import { extractCalendarEventDraft, getMessageDetail } from "@/lib/server-fns";
+import { MAX_CALENDAR_EVENT_EMAIL_TEXT_LENGTH } from "@/lib/calendar-event-extraction";
 
 function formatWhen(value) {
   if (!value) return "";
@@ -22,19 +24,36 @@ function formatWhen(value) {
   });
 }
 
+function htmlToPlainText(value) {
+  if (!value) return "";
+  const container = document.createElement("div");
+  container.innerHTML = value;
+  return (container.innerText || container.textContent || "")
+    .replace(/\u00a0/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 export default function MessageDialog({ mail, onClose }) {
+  const navigate = useNavigate();
   const mailId = mail?.id || "";
   const [detail, setDetail] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [pendingLink, setPendingLink] = useState("");
+  const [extracting, setExtracting] = useState(false);
+  const [extractError, setExtractError] = useState("");
+  const extractionAttempt = useRef(0);
 
   useEffect(() => {
     if (!mailId) return undefined;
+    extractionAttempt.current += 1;
     let active = true;
     setLoading(true);
     setError("");
+    setExtractError("");
+    setExtracting(false);
     setDetail(null);
     getMessageDetail({ data: { id: mailId } })
       .then((result) => {
@@ -48,14 +67,47 @@ export default function MessageDialog({ mail, onClose }) {
       });
     return () => {
       active = false;
+      extractionAttempt.current += 1;
     };
   }, [mailId, attempt]);
 
   const close = () => {
+    extractionAttempt.current += 1;
     setPendingLink("");
     setDetail(null);
     setError("");
+    setExtractError("");
+    setExtracting(false);
     onClose();
+  };
+
+  const createCalendarDraft = async () => {
+    if (!detail || extracting) return;
+    const requestId = ++extractionAttempt.current;
+    setExtracting(true);
+    setExtractError("");
+    try {
+      const body = detail.bodyText?.trim() || htmlToPlainText(detail.bodyHtml);
+      const suggestion = await extractCalendarEventDraft({
+        data: {
+          subject: String(detail.subject || "").slice(0, 300),
+          fromName: String(detail.from_name || "").slice(0, 200),
+          fromEmail: String(detail.from_email || "").slice(0, 254),
+          receivedAt: String(detail.date || "").slice(0, 40),
+          to: (detail.to || []).slice(0, 12).map((value) => String(value).slice(0, 254)),
+          cc: (detail.cc || []).slice(0, 12).map((value) => String(value).slice(0, 254)),
+          body: body.slice(0, MAX_CALENDAR_EVENT_EMAIL_TEXT_LENGTH),
+        },
+      });
+      if (requestId !== extractionAttempt.current) return;
+      await navigate({ to: "/calendar", state: { calendarDraft: suggestion } });
+    } catch (problem) {
+      if (requestId === extractionAttempt.current) {
+        setExtractError(problem?.message || "Couldn’t suggest a calendar event.");
+      }
+    } finally {
+      if (requestId === extractionAttempt.current) setExtracting(false);
+    }
   };
 
   const from = detail?.from_name || mail?.from_name || mail?.from_email || "";
@@ -142,6 +194,21 @@ export default function MessageDialog({ mail, onClose }) {
 
             {detail ? (
               <div className="space-y-8">
+                <div className="space-y-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={extracting}
+                    onClick={createCalendarDraft}
+                    className="rounded-full"
+                  >
+                    <CalendarPlus className="mr-2 h-3.5 w-3.5" strokeWidth={1.75} />
+                    {extracting ? "Suggesting event…" : "Create calendar draft"}
+                  </Button>
+                  {extracting ? <p role="status" className="text-xs text-muted-foreground">Reviewing the email for event details…</p> : null}
+                  {extractError ? <p role="alert" className="text-xs text-destructive">{extractError}</p> : null}
+                </div>
                 <MessageBody html={detail.bodyHtml} text={detail.bodyText} onLink={setPendingLink} />
                 <MessageImages images={detail.images ?? []} onOpen={setPendingLink} />
                 <MessageAttachments items={detail.attachments ?? []} />

@@ -1,4 +1,11 @@
+import { z } from "zod";
+
 const MAX_RANGE_MS = 93 * 24 * 60 * 60 * 1000;
+
+export const calendarEventAttendeesSchema = z.array(z.object({
+  email: z.string().trim().email("Enter a valid attendee email address.").max(254, "Enter a valid attendee email address."),
+  name: z.string().trim().max(200).default(""),
+})).max(50).default([]);
 
 function parseDate(value, allDay) {
   if (allDay) {
@@ -26,10 +33,18 @@ export function validateCalendarEvent(event) {
   if (start === null || end === null || (event.allDay ? end < start : end <= start)) {
     throw new Error("Choose a valid start and end for the event.");
   }
+  const attendees = calendarEventAttendeesSchema.parse(event.attendees || []);
+  const attendeeByEmail = new Map();
+  for (const attendee of attendees) {
+    const email = attendee.email.toLowerCase();
+    if (!attendeeByEmail.has(email)) attendeeByEmail.set(email, { ...attendee, email });
+  }
   return {
     ...event,
     title: event.title.trim(),
     description: event.description || "",
     location: event.location || "",
+    attendees: [...attendeeByEmail.values()],
+    ...(event.notifyAttendees ? { notifyAttendees: true } : {}),
   };
 }

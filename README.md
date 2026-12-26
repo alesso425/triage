@@ -33,6 +33,12 @@ Do not open a source file directly in the browser: this app requires the develop
 
 `base44 link` stores the selected app ID in `base44/.app.jsonc`. When you run `base44 dev`, the CLI passes that ID to Vite as `VITE_BASE44_APP_ID`; you do not need to enter it separately. Start with `base44 dev`, not `npm run dev`, so the frontend receives the ID and the local backend is started. If the ID error persists, check the command and the full terminal or browser error without sharing credentials.
 
+## Calendar embed feasibility
+
+Triage keeps its API-backed calendar UI, which supports private calendar access and event editing through the connected provider APIs. Google Calendar embeds provide configurable display and navigation, but visibility is limited to people who already have access to the calendar and the embed does not provide Triage's full event-editing experience. Outlook's published HTML and ICS calendars are read-only, and sharing may be restricted by account or organization settings. The approved approach is to keep Triage's own calendar rather than replace it with provider iframes.
+
+Calendar authorization and scopes remain separate from mailbox authorization. Google and Outlook are supported calendar providers; “other” remains unconnected until a specific provider is selected.
+
 ## Calendar OAuth setup
 
 Calendar access is authorized separately from mailbox access. Keep the existing `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `MICROSOFT_OAUTH_CLIENT_ID`, and `MICROSOFT_OAUTH_CLIENT_SECRET` secrets in the Base44 dashboard, and add these callback URLs to the corresponding provider OAuth app (using the exact origin for each environment that performs OAuth):
@@ -42,7 +48,9 @@ https://<app-origin>/api/calendar/oauth/google/callback
 https://<app-origin>/api/calendar/oauth/outlook/callback
 ```
 
-For local OAuth testing, register the corresponding `http://localhost:<port>/api/calendar/oauth/<provider>/callback` URLs using the port printed by `base44 dev`. Enable the Google Calendar API and allow `https://www.googleapis.com/auth/calendar.events` and `https://www.googleapis.com/auth/calendar.calendarlist.readonly`. In the Microsoft Entra app registration, add the delegated `Calendars.ReadWrite` permission and grant the consent required by that tenant. The calendar consent does not add Gmail or Microsoft Mail scopes; those remain in the separate mailbox flow.
+For local OAuth testing, register the corresponding `http://localhost:<port>/api/calendar/oauth/<provider>/callback` URLs using the port printed by `base44 dev`. Enable both the Google Calendar API and Google People API, and allow `https://www.googleapis.com/auth/calendar.events`, `https://www.googleapis.com/auth/calendar.calendarlist.readonly`, and `https://www.googleapis.com/auth/contacts`. In the Microsoft Entra app registration, add the delegated `Calendars.ReadWrite` and `Contacts.ReadWrite` permissions and grant the consent required by that tenant. Calendar consent does not add Gmail or Microsoft Mail scopes; those remain in the separate mailbox flow.
+
+When a visitor selects Google or Outlook in Setup, Triage starts calendar consent once, requesting calendar and contacts permissions together. Existing calendar grants that lack the required contacts scope receive a one-time permission update. Access tokens renew server-side without another consent screen while the provider accepts the saved refresh credential; provider outages and throttling are retryable and do not trigger reconnect prompts. Providers can revoke access or invalidate refresh credentials, so users may still need to reconnect if authorization is confirmed lost; OAuth cannot guarantee permanent access.
 
 ## Build and publish
 

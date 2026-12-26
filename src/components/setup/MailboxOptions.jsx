@@ -25,7 +25,7 @@ const IMAP_TONE = "#4F6B63";
 
 export default function MailboxOptions({ accounts = [], allowRestore = false, onChanged }) {
   const [checking, setChecking] = useState("");
-  const [imap, setImap] = useState({ open: false, preset: "yahoo" });
+  const [imap, setImap] = useState({ open: false, preset: "yahoo", repairAccount: null });
   const [note, setNote] = useState("");
   const [setupUri, setSetupUri] = useState("");
   const [origin, setOrigin] = useState("");
@@ -78,12 +78,47 @@ export default function MailboxOptions({ accounts = [], allowRestore = false, on
   };
 
   const connected = async (result) => {
-    setImap({ open: false, preset: "yahoo" });
+    setImap({ open: false, preset: "yahoo", repairAccount: null });
     setSetupUri("");
     setNote(`${result.label} is linked — choose the folders Triage may use below.`);
     window.dispatchEvent(new Event("mailboxes:changed"));
     await onChanged?.(result);
     scrollTo(result.source);
+  };
+
+  const retryAccount = async (source) => {
+    setChecking(`retry:${source}`);
+    setNote("");
+    try {
+      await onChanged?.();
+    } catch (problem) {
+      setNote(problem?.message || "Couldn’t verify this mailbox. Try again.");
+    } finally {
+      setChecking("");
+    }
+  };
+
+  const manageAccount = (source, account) => {
+    if (source.startsWith("imap:")) {
+      if (account?.connectionStatus === "reconnect_required") {
+        setImap({ open: true, preset: "custom", repairAccount: account });
+        return;
+      }
+      if (account?.connectionStatus === "temporarily_unavailable") return retryAccount(source);
+      return scrollTo(source);
+    }
+    if (!account) return connect(source);
+    if (account.connectionStatus === "reconnect_required") return connect(source);
+    if (account.connectionStatus === "temporarily_unavailable") return retryAccount(source);
+    return scrollTo(source);
+  };
+
+  const accountActionLabel = (source, account) => {
+    if (checking === source || checking === `retry:${source}`) return "checking";
+    if (!account) return "connect";
+    if (account.connectionStatus === "reconnect_required") return "reconnect";
+    if (account.connectionStatus === "temporarily_unavailable") return "retry";
+    return "connected";
   };
 
   // Gmail and Outlook open the visitor's own sign-in. Their tokens stay in the
@@ -125,8 +160,8 @@ export default function MailboxOptions({ accounts = [], allowRestore = false, on
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={() => connect("gmail")}
-          disabled={checking === "gmail"}
+          onClick={() => manageAccount("gmail", gmail)}
+          disabled={checking === "gmail" || checking === "retry:gmail"}
           className={cn(
             "inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] transition-colors",
             gmail
@@ -140,15 +175,15 @@ export default function MailboxOptions({ accounts = [], allowRestore = false, on
           />
           Gmail
           <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
-            {checking === "gmail" ? "checking" : gmail ? "connected" : "connect"}
+            {accountActionLabel("gmail", gmail)}
           </span>
         </button>
 
         {outlook ? (
           <button
             type="button"
-            onClick={() => connect("outlook")}
-            disabled={checking === "outlook"}
+            onClick={() => manageAccount("outlook", outlook)}
+            disabled={checking === "outlook" || checking === "retry:outlook"}
             className="inline-flex items-center gap-2 rounded-full border border-foreground/25 bg-card px-4 py-2 text-[13px] transition-colors hover:border-foreground/50"
           >
             <span
@@ -157,7 +192,7 @@ export default function MailboxOptions({ accounts = [], allowRestore = false, on
             />
             Outlook
             <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
-              {checking === "outlook" ? "checking" : "connected"}
+              {accountActionLabel("outlook", outlook)}
             </span>
           </button>
         ) : null}
@@ -166,13 +201,14 @@ export default function MailboxOptions({ accounts = [], allowRestore = false, on
           <button
             key={account.source}
             type="button"
-            onClick={() => scrollTo(account.source)}
+            onClick={() => manageAccount(account.source, account)}
+            disabled={checking === `retry:${account.source}`}
             className="inline-flex items-center gap-2 rounded-full border border-foreground/25 bg-card px-4 py-2 text-[13px] transition-colors hover:border-foreground/50"
           >
             <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: IMAP_TONE }} />
             {account.label}
             <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
-              connected
+              {accountActionLabel(account.source, account)}
             </span>
           </button>
         ))}
@@ -212,6 +248,17 @@ export default function MailboxOptions({ accounts = [], allowRestore = false, on
             : "Press Gmail to link it, or open Other email for Outlook, AOL, Yahoo and other IMAP servers."}
         </p>
       ) : null}
+      {accounts.filter((account) => account.connectionStatus !== "connected").map((account) => (
+        <p
+          key={account.source}
+          role={account.connectionStatus === "reconnect_required" ? "alert" : "status"}
+          className={`mt-2 text-xs ${account.connectionStatus === "reconnect_required" ? "text-destructive" : "text-muted-foreground"}`}
+        >
+          {account.connectionStatus === "reconnect_required"
+            ? `${account.label} credentials were rejected. Reconnect this mailbox; other connected accounts remain available.`
+            : `${account.label} is temporarily unavailable. Its folder settings are preserved; use Retry to check again.`}
+        </p>
+      ))}
       {note ? (
         <div className="mt-1 max-w-xl text-[12px] text-[#3F5B4A]">
           <p>{note}</p>
@@ -278,7 +325,8 @@ export default function MailboxOptions({ accounts = [], allowRestore = false, on
       <ImapConnectDialog
         open={imap.open}
         preset={imap.preset}
-        onClose={() => setImap({ open: false, preset: "yahoo" })}
+        repairAccount={imap.repairAccount}
+        onClose={() => setImap({ open: false, preset: "yahoo", repairAccount: null })}
         onConnected={connected}
       />
     </section>

@@ -10,13 +10,28 @@ import FolderEmailAlerts from "@/components/notifications/FolderEmailAlerts";
 import CalendarProviderChoice from "@/components/setup/CalendarProviderChoice";
 import { completeSetup, getSetupState } from "@/lib/server-fns";
 
+const CALENDAR_AUTH_ERRORS = [
+  "provider",
+  "not_configured",
+  "expired",
+  "cancelled",
+  "invalid_response",
+  "authorization_failed",
+  "no_calendars",
+];
+
 export const Route = createFileRoute("/_site/setup")({
+  validateSearch: (search) => ({
+    calendar_connected: search.calendar_connected === "1",
+    calendar_error: CALENDAR_AUTH_ERRORS.includes(search.calendar_error) ? search.calendar_error : "",
+  }),
   component: SetupPage,
   head: () => ({ meta: [{ title: "Settings — Triage" }] }),
 });
 
 function SetupPage() {
   const navigate = useNavigate();
+  const authorizationStatus = Route.useSearch();
   const [state, setState] = useState(null);
   const [draft, setDraft] = useState({});
   const [saving, setSaving] = useState(false);
@@ -55,6 +70,7 @@ function SetupPage() {
     0
   );
   const hasMailboxes = Boolean(state?.accounts?.length);
+  const mailboxesReady = Boolean(state?.accounts?.every((account) => account.connectionStatus === "connected"));
   const configured = Boolean(state?.complete && hasMailboxes);
 
   const finish = async () => {
@@ -120,6 +136,7 @@ function SetupPage() {
           <AccountFolderPicker
             account={account}
             value={draft[account.source] || { existing: [], newFolders: [] }}
+            disabled={account.connectionStatus !== "connected"}
             onChange={(next) => setDraft((prev) => ({ ...prev, [account.source]: next }))}
           />
         </div>
@@ -130,7 +147,7 @@ function SetupPage() {
           <button
             type="button"
             onClick={finish}
-            disabled={saving || total === 0}
+            disabled={saving || total === 0 || !mailboxesReady}
             className="inline-flex h-11 items-center justify-center rounded-full bg-foreground px-6 text-sm text-background transition-opacity hover:opacity-85 disabled:opacity-40"
           >
             {saving
@@ -144,7 +161,7 @@ function SetupPage() {
           </p>
         </div>
       ) : null}
-      {state ? <CalendarProviderChoice value={state.calendarProvider} /> : null}
+      {state ? <CalendarProviderChoice value={state.calendarProvider} authorizationStatus={authorizationStatus} /> : null}
       {configured ? (
         <section className="mt-14 border-t border-border/60 pt-8">
           <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">

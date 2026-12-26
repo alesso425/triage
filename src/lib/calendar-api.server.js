@@ -48,6 +48,9 @@ function normalizeGoogleEvent(event) {
     allDay,
     description: event.description || "",
     location: event.location || "",
+    attendees: (event.attendees || [])
+      .filter((attendee) => !attendee.self && !attendee.organizer && attendee.email)
+      .map((attendee) => ({ email: attendee.email, name: attendee.displayName || "" })),
     url: event.htmlLink || "",
   };
 }
@@ -71,6 +74,12 @@ function normalizeGraphEvent(event) {
     allDay,
     description: event.body?.content || "",
     location: event.location?.displayName || "",
+    attendees: (event.attendees || [])
+      .filter((attendee) => attendee.emailAddress?.address)
+      .map((attendee) => ({
+        email: attendee.emailAddress.address,
+        name: attendee.emailAddress.name || "",
+      })),
     url: event.webLink || "",
   };
 }
@@ -135,7 +144,7 @@ export async function listCalendarEvents(provider, accessToken, calendarId, rang
     url.searchParams.set("startDateTime", range.start);
     url.searchParams.set("endDateTime", range.end);
     url.searchParams.set("$top", "250");
-    url.searchParams.set("$select", "id,subject,start,end,isAllDay,body,location,webLink");
+    url.searchParams.set("$select", "id,subject,start,end,isAllDay,body,location,webLink,attendees");
     headers = { Prefer: 'outlook.timezone="UTC", outlook.body-content-type="text"' };
   }
 
@@ -177,6 +186,10 @@ function googleEventBody(event) {
     location: event.location || "",
     start: event.allDay ? { date: start } : { dateTime: start },
     end: event.allDay ? { date: end } : { dateTime: end },
+    attendees: (event.attendees || []).map((attendee) => ({
+      email: attendee.email,
+      ...(attendee.name ? { displayName: attendee.name } : {}),
+    })),
   };
 }
 
@@ -195,6 +208,13 @@ function graphEventBody(event) {
     start: { dateTime: start, timeZone: "UTC" },
     end: { dateTime: end, timeZone: "UTC" },
     isAllDay: Boolean(event.allDay),
+    attendees: (event.attendees || []).map((attendee) => ({
+      emailAddress: {
+        address: attendee.email,
+        ...(attendee.name ? { name: attendee.name } : {}),
+      },
+      type: "required",
+    })),
   };
 }
 
@@ -212,7 +232,9 @@ function eventUrl(provider, calendarId, eventId = "") {
 
 export async function createCalendarEvent(provider, accessToken, calendarId, event, fetcher = fetch) {
   requireProvider(provider);
-  const data = await requestJson(fetcher, eventUrl(provider, calendarId), accessToken, {
+  const url = new URL(eventUrl(provider, calendarId));
+  if (provider === "google" && event.attendees?.length) url.searchParams.set("sendUpdates", "all");
+  const data = await requestJson(fetcher, url, accessToken, {
     method: "POST",
     body: JSON.stringify(eventBody(provider, event)),
   });
@@ -221,7 +243,11 @@ export async function createCalendarEvent(provider, accessToken, calendarId, eve
 
 export async function updateCalendarEvent(provider, accessToken, calendarId, eventId, event, fetcher = fetch) {
   requireProvider(provider);
-  const data = await requestJson(fetcher, eventUrl(provider, calendarId, eventId), accessToken, {
+  const url = new URL(eventUrl(provider, calendarId, eventId));
+  if (provider === "google" && (event.attendees?.length || event.notifyAttendees)) {
+    url.searchParams.set("sendUpdates", "all");
+  }
+  const data = await requestJson(fetcher, url, accessToken, {
     method: "PATCH",
     body: JSON.stringify(eventBody(provider, event)),
   });

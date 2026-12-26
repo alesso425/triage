@@ -1,20 +1,35 @@
-async function providerProfile(url, accessToken) {
-  const response = await fetch(url, {
-    headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
+import { classifyOAuthProviderError, withOAuthApiRetry } from "@/lib/oauth-refresh";
+
+async function providerProfile(url, accessToken, provider) {
+  return withOAuthApiRetry(accessToken, async (token) => {
+    let response;
+    try {
+      response = await fetch(url, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      });
+    } catch (error) {
+      throw classifyOAuthProviderError(error, provider);
+    }
+    if (!response.ok) {
+      throw classifyOAuthProviderError(
+        Object.assign(new Error("Could not verify the provider account."), { status: response.status }),
+        provider
+      );
+    }
+    const data = await response.json().catch(() => null);
+    if (!data || typeof data !== "object") throw new Error("Could not verify the provider account.");
+    return data;
   });
-  if (!response.ok) throw new Error("Could not verify the provider account.");
-  const data = await response.json().catch(() => null);
-  if (!data || typeof data !== "object") throw new Error("Could not verify the provider account.");
-  return data;
 }
 
 export async function getOAuthAccountIdentity(provider, accessToken) {
-  if (typeof accessToken !== "string" || !accessToken) return null;
+  if (!String(accessToken || "")) return null;
 
   if (provider === "gmail") {
     const profile = await providerProfile(
       "https://openidconnect.googleapis.com/v1/userinfo",
-      accessToken
+      accessToken,
+      "Google"
     );
     if (
       profile.email_verified !== true ||
@@ -32,7 +47,8 @@ export async function getOAuthAccountIdentity(provider, accessToken) {
   if (provider === "outlook") {
     const profile = await providerProfile(
       "https://graph.microsoft.com/v1.0/me?$select=id,mail,userPrincipalName",
-      accessToken
+      accessToken,
+      "Outlook"
     );
     if (typeof profile.id !== "string" || !profile.id.trim()) return null;
     return {

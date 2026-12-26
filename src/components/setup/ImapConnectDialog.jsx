@@ -35,7 +35,7 @@ const PRESETS = [
 
 const EMPTY = { email: "", password: "", host: "", label: "" };
 
-export default function ImapConnectDialog({ open, preset = "yahoo", onClose, onConnected }) {
+export default function ImapConnectDialog({ open, preset = "yahoo", repairAccount = null, onClose, onConnected }) {
   const [choice, setChoice] = useState(preset);
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
@@ -43,10 +43,15 @@ export default function ImapConnectDialog({ open, preset = "yahoo", onClose, onC
 
   useEffect(() => {
     if (!open) return;
-    setChoice(preset);
-    setForm(EMPTY);
+    setChoice(repairAccount ? "custom" : preset);
+    setForm(repairAccount ? {
+      email: repairAccount.email || "",
+      password: "",
+      host: repairAccount.host || "",
+      label: repairAccount.label || "",
+    } : EMPTY);
     setError("");
-  }, [open, preset]);
+  }, [open, preset, repairAccount]);
 
   const active = PRESETS.find((item) => item.id === choice) || PRESETS[0];
   const custom = choice === "custom";
@@ -68,8 +73,9 @@ export default function ImapConnectDialog({ open, preset = "yahoo", onClose, onC
           email: form.email.trim(),
           host,
           port: 993,
-          username: form.email.trim(),
+          username: repairAccount?.username || form.email.trim(),
           password: form.password,
+          ...(repairAccount ? { source: repairAccount.source } : {}),
         },
       });
       await onConnected(result);
@@ -90,31 +96,34 @@ export default function ImapConnectDialog({ open, preset = "yahoo", onClose, onC
       <DialogContent className="max-w-lg rounded-2xl">
         <DialogHeader>
           <DialogTitle className="font-display text-2xl font-normal leading-tight">
-            Connect an IMAP mailbox
+            {repairAccount ? `Reconnect ${repairAccount.label || "IMAP mailbox"}` : "Connect an IMAP mailbox"}
           </DialogTitle>
           <DialogDescription className="text-sm leading-relaxed text-muted-foreground">
-            Triage signs in, reads the inbox and files mail into the folders you choose. The
-            password is stored server-side and never sent back to the browser.
+            {repairAccount
+              ? "Re-enter the password for this mailbox. Its account and saved folders will stay in place. The password is stored server-side and never sent back to the browser."
+              : "Triage signs in, reads the inbox and files mail into the folders you choose. The password is stored server-side and never sent back to the browser."}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-wrap gap-1.5">
-          {PRESETS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setChoice(item.id)}
-              className={cn(
-                "rounded-full border px-3.5 py-1.5 text-[12px] transition-colors",
-                choice === item.id
-                  ? "border-foreground bg-foreground text-background"
-                  : "border-border text-muted-foreground hover:border-foreground/30 hover:text-foreground"
-              )}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+        {!repairAccount ? (
+          <div className="flex flex-wrap gap-1.5">
+            {PRESETS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setChoice(item.id)}
+                className={cn(
+                  "rounded-full border px-3.5 py-1.5 text-[12px] transition-colors",
+                  choice === item.id
+                    ? "border-foreground bg-foreground text-background"
+                    : "border-border text-muted-foreground hover:border-foreground/30 hover:text-foreground"
+                )}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
 
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="sm:col-span-2">
@@ -124,6 +133,7 @@ export default function ImapConnectDialog({ open, preset = "yahoo", onClose, onC
             <Input
               value={form.email}
               onChange={field("email")}
+              disabled={Boolean(repairAccount)}
               placeholder="you@example.com"
               autoComplete="username"
               className="mt-1.5 h-10 rounded-xl"
@@ -153,6 +163,7 @@ export default function ImapConnectDialog({ open, preset = "yahoo", onClose, onC
                 <Input
                   value={form.host}
                   onChange={field("host")}
+                  disabled={Boolean(repairAccount)}
                   placeholder="imap.example.com"
                   className="mt-1.5 h-10 rounded-xl"
                 />
@@ -172,6 +183,7 @@ export default function ImapConnectDialog({ open, preset = "yahoo", onClose, onC
                 <Input
                   value={form.label}
                   onChange={field("label")}
+                  disabled={Boolean(repairAccount)}
                   placeholder="Work mail"
                   className="mt-1.5 h-10 rounded-xl"
                 />
@@ -188,7 +200,7 @@ export default function ImapConnectDialog({ open, preset = "yahoo", onClose, onC
             Cancel
           </Button>
           <Button onClick={submit} disabled={busy}>
-            {busy ? "Signing in…" : "Connect mailbox"}
+            {busy ? "Signing in…" : repairAccount ? "Reconnect mailbox" : "Connect mailbox"}
           </Button>
         </DialogFooter>
       </DialogContent>

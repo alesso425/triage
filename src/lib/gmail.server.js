@@ -1,26 +1,39 @@
-import { visitorAccessToken } from "@/lib/oauth-tokens.server";
+import { visitorAccessTokenSession } from "@/lib/oauth-tokens.server";
 import { getOAuthAccountIdentity } from "@/lib/oauth-identity.server";
 import { gmailFilterPayload } from "@/lib/mailbox-rules";
+import { classifyOAuthProviderError, withOAuthApiRetry } from "@/lib/oauth-refresh";
 
 const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
 
 export async function gmailRequest(accessToken, path, options = {}) {
-  const res = await fetch(`${GMAIL}${path}`, {
-    ...options,
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-    },
+  return withOAuthApiRetry(accessToken, async (token) => {
+    let response;
+    try {
+      response = await fetch(`${GMAIL}${path}`, {
+        ...options,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          ...(options.headers || {}),
+        },
+      });
+    } catch (error) {
+      throw classifyOAuthProviderError(error, "Gmail");
+    }
+    if (!response.ok) {
+      throw classifyOAuthProviderError(
+        Object.assign(new Error(`Gmail request failed (${response.status}).`), { status: response.status }),
+        "Gmail"
+      );
+    }
+    const text = await response.text();
+    return text ? JSON.parse(text) : null;
   });
-  if (!res.ok) throw new Error(`Gmail ${res.status}: ${await res.text()}`);
-  const text = await res.text();
-  return text ? JSON.parse(text) : null;
 }
 
 // The visitor's own Gmail tokens, from their own Google sign-in.
 export async function getGmailConnection(base44) {
-  const accessToken = await visitorAccessToken(base44, "gmail");
+  const accessToken = await visitorAccessTokenSession(base44, "gmail");
   return accessToken ? { accessToken } : null;
 }
 

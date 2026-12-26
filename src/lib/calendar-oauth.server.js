@@ -1,5 +1,10 @@
 import { secrets } from "base44:runtime";
-import { CALENDAR_OAUTH_CONFIG, calendarAuthorizationUrl } from "@/lib/calendar-oauth-config";
+import {
+  CALENDAR_OAUTH_CONFIG,
+  calendarAuthorizationUrl,
+  missingCalendarPermissions,
+} from "@/lib/calendar-oauth-config";
+import { createOAuthAccessTokenSession } from "@/lib/oauth-refresh";
 
 const CLIENT_SECRET_NAMES = {
   google: ["GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET"],
@@ -86,6 +91,12 @@ export async function hasCalendarConnection(base44, provider) {
   return Boolean(await findToken(base44, provider));
 }
 
+export async function calendarPermissionUpdateRequired(base44, provider) {
+  const record = await findToken(base44, provider);
+  if (!record) return false;
+  return missingCalendarPermissions(provider, record.scope, record.permissions_confirmed).length > 0;
+}
+
 export async function saveCalendarConnection(base44, provider, tokens) {
   const existing = await findToken(base44, provider);
   const data = {
@@ -93,6 +104,7 @@ export async function saveCalendarConnection(base44, provider, tokens) {
     access_token: tokens.access_token,
     refresh_token: tokens.refresh_token || existing?.refresh_token || "",
     scope: tokens.scope || existing?.scope || "",
+    permissions_confirmed: true,
     expires_at: expiryFrom(tokens),
   };
   return existing
@@ -100,32 +112,26 @@ export async function saveCalendarConnection(base44, provider, tokens) {
     : base44.asServiceRole.entities.CalendarOAuthToken.create(data);
 }
 
-export async function calendarAccessToken(base44, provider) {
+export async function calendarAccessTokenSession(base44, provider) {
   if (!CALENDAR_OAUTH_CONFIG[provider]) return null;
   const record = await findToken(base44, provider);
   if (!record) return null;
-  if (record.access_token && new Date(record.expires_at || 0).getTime() > Date.now() + 60_000) {
-    return record.access_token;
-  }
-  if (!record.refresh_token) {
-    throw new Error("Calendar authorization expired. Reconnect the selected calendar.");
-  }
-
-  let tokens;
-  try {
-    tokens = await tokenRequest(provider, { grant_type: "refresh_token", refresh_token: record.refresh_token });
-  } catch (error) {
-    if (error?.code === "invalid_grant") {
-      throw new Error("Calendar authorization expired. Reconnect the selected calendar.");
-    }
-    throw new Error("Calendar token refresh failed. Reconnect the selected calendar.");
-  }
-
-  await base44.asServiceRole.entities.CalendarOAuthToken.update(record.id, {
-    access_token: tokens.access_token,
-    refresh_token: tokens.refresh_token || record.refresh_token,
-    scope: tokens.scope || record.scope,
-    expires_at: expiryFrom(tokens),
+  return createOAuthAccessTokenSession(record, {
+    provider: `${provider === "google" ? "Google" : "Outlook"} Calendar`,
+    refresh: (refreshToken) => tokenRequest(provider, {
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+    }),
+    save: (tokens) => base44.asServiceRole.entities.CalendarOAuthToken.update(record.id, {
+      access_token: tokens.access_token,
+      refresh_token: tokens.refresh_token || record.refresh_token,
+      scope: tokens.scope || record.scope || "",
+      expires_at: expiryFrom(tokens),
+    }),
   });
-  return tokens.access_token;
+}
+
+export async function calendarAccessToken(base44, provider) {
+  const session = await calendarAccessTokenSession(base44, provider);
+  return session?.accessToken || null;
 }

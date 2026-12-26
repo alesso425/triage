@@ -1,10 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   createCalendarEvent,
   deleteCalendarEvent,
   getCalendarEvents,
   getCalendarState,
-  getCalendars,
   updateCalendarEvent,
 } from "@/lib/server-fns";
 import { calendarRange, dateKey, moveCalendarDate } from "@/lib/calendar-dates";
@@ -25,54 +24,75 @@ export default function useCalendarData() {
   const [error, setError] = useState("");
   const [draft, setDraft] = useState(null);
   const [draftKey, setDraftKey] = useState(0);
-  const [reloadCalendars, setReloadCalendars] = useState(0);
   const [reloadEvents, setReloadEvents] = useState(0);
 
+  const applyConnection = useCallback((state) => {
+    setConnection(state);
+    const items = state.calendars || [];
+    setCalendars(items);
+    setCalendarId((current) => items.some((item) => item.id === current)
+      ? current
+      : items.find((item) => item.primary)?.id || items[0]?.id || "");
+    if (!state.connected || !["connected", "permissions_required"].includes(state.connectionStatus)) {
+      setEvents([]);
+    }
+  }, []);
+
+  const checkConnection = useCallback(async (initial = false) => {
+    if (initial) setConnectionLoading(true);
+    setLoadingCalendars(true);
+    try {
+      const state = await getCalendarState();
+      applyConnection(state);
+      return state;
+    } catch (problem) {
+      const message = problem?.message || "Couldn’t verify calendar access. Try again.";
+      setConnection((current) => ({
+        provider: current?.provider || "",
+        configured: Boolean(current?.configured),
+        connected: Boolean(current?.connected),
+        connectionStatus: "temporarily_unavailable",
+        calendars: [],
+        error: message,
+      }));
+      setCalendars([]);
+      setCalendarId("");
+      return null;
+    } finally {
+      setLoadingCalendars(false);
+      if (initial) setConnectionLoading(false);
+    }
+  }, [applyConnection]);
+
   useEffect(() => {
-    let active = true;
     const now = new Date();
     setDate(now);
     setTodayKey(dateKey(now));
     setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
-    getCalendarState()
-      .then((state) => { if (active) setConnection(state); })
-      .catch((problem) => { if (active) setError(problem?.message || "Couldn’t load calendar settings."); })
-      .finally(() => { if (active) setConnectionLoading(false); });
-    return () => { active = false; };
-  }, []);
+    checkConnection(true);
+  }, [checkConnection]);
 
   useEffect(() => {
-    if (!connection?.connected) {
-      setCalendars([]);
-      setCalendarId("");
-      return undefined;
-    }
-    let active = true;
-    setLoadingCalendars(true);
-    getCalendars()
-      .then((items) => {
-        if (!active) return;
-        setCalendars(items);
-        setCalendarId((current) => items.some((item) => item.id === current)
-          ? current
-          : items.find((item) => item.primary)?.id || items[0]?.id || "");
-      })
-      .catch((problem) => { if (active) setError(problem?.message || "Couldn’t load calendars."); })
-      .finally(() => { if (active) setLoadingCalendars(false); });
-    return () => { active = false; };
-  }, [connection?.connected, connection?.provider, reloadCalendars]);
-
-  useEffect(() => {
-    if (!connection?.connected || !calendarId || !date) return undefined;
+    if (
+      !connection?.connected ||
+      !["connected", "permissions_required"].includes(connection.connectionStatus) ||
+      !calendarId ||
+      !date
+    ) return undefined;
     let active = true;
     const range = calendarRange(view, date);
     setLoadingEvents(true);
     getCalendarEvents({ data: { calendarId, start: range.start.toISOString(), end: range.end.toISOString() } })
       .then((items) => { if (active) { setEvents(items); setError(""); } })
-      .catch((problem) => { if (active) setError(problem?.message || "Couldn’t load calendar events."); })
+      .catch((problem) => {
+        if (active) {
+          setError(problem?.message || "Couldn’t load calendar events.");
+          checkConnection(false);
+        }
+      })
       .finally(() => { if (active) setLoadingEvents(false); });
     return () => { active = false; };
-  }, [connection?.connected, calendarId, date, view, reloadEvents]);
+  }, [connection?.connected, connection?.connectionStatus, calendarId, date, view, reloadEvents, checkConnection]);
 
   const changeDate = (next) => {
     setDate((current) => !current ? current : typeof next === "number" ? moveCalendarDate(current, view, next) : next);
@@ -84,6 +104,15 @@ export default function useCalendarData() {
     setError("");
   };
 
+  const createSuggestedDraft = useCallback((suggestion) => {
+    setDraft({
+      initialDate: suggestion.start?.slice(0, 10) || (date ? dateKey(date) : todayKey),
+      suggestion,
+    });
+    setDraftKey((current) => current + 1);
+    setError("");
+  }, [date, todayKey]);
+
   const selectEvent = (event) => {
     setDraft({ ...event, initialDate: event.start.slice(0, 10) });
     setDraftKey((current) => current + 1);
@@ -92,15 +121,17 @@ export default function useCalendarData() {
 
   const saveEvent = async (data) => {
     if (!calendarId) return;
+    const eventData = { ...data, attendees: data.attendees || [] };
     setBusy(true);
     setError("");
     try {
-      if (draft?.id) await updateCalendarEvent({ data: { ...data, calendarId, eventId: draft.id } });
-      else await createCalendarEvent({ data: { ...data, calendarId } });
+      if (draft?.id) await updateCalendarEvent({ data: { ...eventData, calendarId, eventId: draft.id } });
+      else await createCalendarEvent({ data: { ...eventData, calendarId } });
       setDraft(null);
       setReloadEvents((current) => current + 1);
     } catch (problem) {
       setError(problem?.message || "Couldn’t save the event.");
+      checkConnection(false);
     } finally {
       setBusy(false);
     }
@@ -116,6 +147,7 @@ export default function useCalendarData() {
       setReloadEvents((current) => current + 1);
     } catch (problem) {
       setError(problem?.message || "Couldn’t delete the event.");
+      checkConnection(false);
     } finally {
       setBusy(false);
     }
@@ -143,10 +175,12 @@ export default function useCalendarData() {
     setView,
     changeDate,
     createDraft,
+    createSuggestedDraft,
     selectEvent,
     saveEvent,
     removeEvent,
     closeDraft: () => { setDraft(null); setError(""); },
-    refresh: () => { setError(""); setReloadEvents((current) => current + 1); setReloadCalendars((current) => current + 1); },
+    retryConnection: () => { setError(""); return checkConnection(false); },
+    refresh: () => { setError(""); checkConnection(false); setReloadEvents((current) => current + 1); },
   };
 }

@@ -15,7 +15,37 @@ test("accepts one-day all-day events and trims their titles", () => {
     end: "2026-07-04",
     description: "",
     location: "",
+    attendees: [],
   });
+});
+
+test("validates and deduplicates event attendee email addresses", () => {
+  assert.deepEqual(validateCalendarEvent({
+    title: "Planning",
+    allDay: false,
+    start: "2026-07-04T10:00:00Z",
+    end: "2026-07-04T11:00:00Z",
+    attendees: [
+      { email: "Alex@Example.com", name: "Alex" },
+      { email: "alex@example.com", name: "Duplicate" },
+    ],
+  }).attendees, [{ email: "alex@example.com", name: "Alex" }]);
+
+  assert.throws(() => validateCalendarEvent({
+    title: "Planning",
+    allDay: false,
+    start: "2026-07-04T10:00:00Z",
+    end: "2026-07-04T11:00:00Z",
+    attendees: [{ email: "not-an-email" }],
+  }), /valid attendee email/i);
+
+  assert.throws(() => validateCalendarEvent({
+    title: "Planning",
+    allDay: false,
+    start: "2026-07-04T10:00:00Z",
+    end: "2026-07-04T11:00:00Z",
+    attendees: Array.from({ length: 51 }, (_, index) => ({ email: `guest${index}@example.com` })),
+  }));
 });
 
 test("rejects invalid dates and events that end before they start", () => {

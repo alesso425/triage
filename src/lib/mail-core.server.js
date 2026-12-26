@@ -144,6 +144,7 @@ async function oauthSource(base44, provider, connectionFor, accountFor) {
       connection: null,
       account: null,
       error: error?.message || `${label} connection failed.`,
+      connectionStatus: error?.connectionStatus || "temporarily_unavailable",
     };
   }
 }
@@ -179,6 +180,8 @@ async function loadImapSources(base44) {
       provider: "imap",
       label: account.label || "IMAP",
       account: { name: account.label || "", email: account.email || "" },
+      host: account.host || "",
+      username: account.username || account.email || "",
       config: passwordById.has(account.id)
         ? {
             host: account.host,
@@ -188,6 +191,7 @@ async function loadImapSources(base44) {
           }
         : null,
       error: passwordById.has(account.id) ? "" : "The saved IMAP credential is missing.",
+      connectionStatus: passwordById.has(account.id) ? "connected" : "reconnect_required",
     }));
 }
 
@@ -1082,12 +1086,28 @@ export async function runSync(base44, pushSubject, sourceFilter, appOrigin) {
 // Signs in, confirms the server answers, then stores the mailbox. The password
 // goes to a record only the server reads; the browser never gets it back.
 export async function connectImapAccount(base44, input) {
-  const target = normalizeImapConnectionTarget(input.host, input.port);
-  const config = {
-    ...target,
-    username: (input.username || input.email).trim(),
-    password: input.password,
-  };
+  const repairSource = input.source || "";
+  let account = null;
+  let accountId = "";
+  let config;
+
+  if (repairSource) {
+    const entry = (await getSources(base44)).find((candidate) => candidate.source === repairSource);
+    if (!entry || entry.provider !== "imap") throw new Error("That mailbox is not available to this visitor.");
+    accountId = repairSource.slice("imap:".length);
+    account = await base44.asServiceRole.entities.MailAccount.get(accountId);
+    config = {
+      ...normalizeImapConnectionTarget(account.host, account.port || 993),
+      username: (account.username || account.email).trim(),
+      password: input.password,
+    };
+  } else {
+    config = {
+      ...normalizeImapConnectionTarget(input.host, input.port),
+      username: (input.username || input.email).trim(),
+      password: input.password,
+    };
+  }
 
   const folders = await listImapFolders(config).catch(() => {
     throw new Error(
@@ -1096,17 +1116,29 @@ export async function connectImapAccount(base44, input) {
   });
   if (!folders.length) throw new Error("Signed in, but that mailbox returned no folders.");
 
-  const account = await base44.asServiceRole.entities.MailAccount.create({
-    label: input.label.trim() || config.host,
-    email: input.email.trim(),
-    host: config.host,
-    port: config.port,
-    username: config.username,
-  });
-  await base44.asServiceRole.entities.MailCredential.create({
-    account_id: account.id,
-    password: input.password,
-  });
+  if (account) {
+    const credentials = pageItems(await base44.asServiceRole.entities.MailCredential.filter(
+      { account_id: accountId },
+      { limit: 1 }
+    ));
+    if (credentials[0]) {
+      await base44.asServiceRole.entities.MailCredential.update(credentials[0].id, { password: input.password });
+    } else {
+      await base44.asServiceRole.entities.MailCredential.create({ account_id: accountId, password: input.password });
+    }
+  } else {
+    account = await base44.asServiceRole.entities.MailAccount.create({
+      label: input.label.trim() || config.host,
+      email: input.email.trim(),
+      host: config.host,
+      port: config.port,
+      username: config.username,
+    });
+    await base44.asServiceRole.entities.MailCredential.create({
+      account_id: account.id,
+      password: input.password,
+    });
+  }
 
   return {
     source: `imap:${account.id}`,

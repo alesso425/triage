@@ -47,6 +47,7 @@ test("normalizes Google date-range events and creates an all-day event with excl
         summary: "Planning",
         start: { date: "2026-07-03" },
         end: { date: "2026-07-04" },
+        attendees: [{ email: "guest@example.com", displayName: "Guest" }],
       }] });
     }
 
@@ -57,7 +58,9 @@ test("normalizes Google date-range events and creates an all-day event with excl
       location: "",
       start: { date: "2026-07-04" },
       end: { date: "2026-07-05" },
+      attendees: [],
     });
+    assert.equal(requestUrl.searchParams.has("sendUpdates"), false);
     return response({ id: "new-event", summary: "Holiday", start: { date: "2026-07-04" }, end: { date: "2026-07-05" } });
   };
 
@@ -73,6 +76,7 @@ test("normalizes Google date-range events and creates an all-day event with excl
     allDay: true,
     description: "",
     location: "",
+    attendees: [{ email: "guest@example.com", name: "Guest" }],
     url: "",
   }]);
 
@@ -122,6 +126,7 @@ test("lists Outlook calendars and maps timed event writes through Microsoft Grap
         body: { content: "Notes" },
         location: { displayName: "Office" },
         webLink: "https://outlook.office.com/event/1",
+        attendees: [{ emailAddress: { address: "guest@example.com", name: "Guest" }, type: "required" }],
       }] });
     }
     return response({ id: "new-event", subject: "Planning" });
@@ -136,7 +141,9 @@ test("lists Outlook calendars and maps timed event writes through Microsoft Grap
   }, fetcher);
   assert.equal(events[0].title, "Review");
   assert.equal(events[0].location, "Office");
+  assert.deepEqual(events[0].attendees, [{ email: "guest@example.com", name: "Guest" }]);
   assert.match(requests[1].url.pathname, /calendars\/cal%2F1\/calendarView$/);
+  assert.ok(requests[1].url.searchParams.get("$select").split(",").includes("attendees"));
   assert.equal(requests[1].options.headers.Prefer, 'outlook.timezone="UTC", outlook.body-content-type="text"');
 
   await createCalendarEvent("outlook", "token", "cal/1", {
@@ -146,6 +153,7 @@ test("lists Outlook calendars and maps timed event writes through Microsoft Grap
     allDay: false,
     description: "Agenda",
     location: "Room 1",
+    attendees: [{ email: "guest@example.com", name: "Guest" }],
   }, fetcher);
   assert.equal(requests[2].options.method, "POST");
   assert.deepEqual(JSON.parse(requests[2].options.body), {
@@ -155,6 +163,7 @@ test("lists Outlook calendars and maps timed event writes through Microsoft Grap
     start: { dateTime: "2026-07-03T10:00:00.000Z", timeZone: "UTC" },
     end: { dateTime: "2026-07-03T11:00:00.000Z", timeZone: "UTC" },
     isAllDay: false,
+    attendees: [{ emailAddress: { address: "guest@example.com", name: "Guest" }, type: "required" }],
   });
 
   await createCalendarEvent("outlook", "token", "cal/1", {
@@ -170,7 +179,45 @@ test("lists Outlook calendars and maps timed event writes through Microsoft Grap
     start: { dateTime: "2026-07-04T00:00:00.0000000", timeZone: "UTC" },
     end: { dateTime: "2026-07-05T00:00:00.0000000", timeZone: "UTC" },
     isAllDay: true,
+    attendees: [],
   });
+});
+
+test("Google create and update send invitations only when attendees are present", async () => {
+  const requests = [];
+  const event = {
+    title: "Review",
+    start: "2026-07-03T10:00:00.000Z",
+    end: "2026-07-03T11:00:00.000Z",
+    allDay: false,
+    attendees: [{ email: "guest@example.com", name: "Guest" }],
+  };
+  const fetcher = async (url, options) => {
+    requests.push({ url: new URL(url), options });
+    return response({ id: `event-${requests.length}`, summary: "Review" });
+  };
+
+  await createCalendarEvent("google", "token", "primary", event, fetcher);
+  await updateCalendarEvent("google", "token", "primary", "event-1", event, fetcher);
+  await updateCalendarEvent("google", "token", "primary", "event-2", {
+    ...event,
+    attendees: [],
+  }, fetcher);
+  await updateCalendarEvent("google", "token", "primary", "event-3", {
+    ...event,
+    attendees: [],
+    notifyAttendees: true,
+  }, fetcher);
+
+  for (const request of requests.slice(0, 2)) {
+    assert.equal(request.url.searchParams.get("sendUpdates"), "all");
+    assert.deepEqual(JSON.parse(request.options.body).attendees, [
+      { email: "guest@example.com", displayName: "Guest" },
+    ]);
+  }
+  assert.equal(requests[2].url.searchParams.has("sendUpdates"), false);
+  assert.deepEqual(JSON.parse(requests[2].options.body).attendees, []);
+  assert.equal(requests[3].url.searchParams.get("sendUpdates"), "all");
 });
 
 test("updates and deletes only through the specified calendar's event route", async () => {
@@ -200,4 +247,13 @@ test("provider API failures do not expose response bodies", async () => {
     listProviderCalendars("google", "token", async () => response({ error: "private provider details" }, 403)),
     (error) => error.status === 403 && !error.message.includes("private provider details")
   );
+});
+
+test("calendar provider authentication and temporary failure statuses remain distinguishable", async () => {
+  for (const status of [401, 429, 503]) {
+    await assert.rejects(
+      listProviderCalendars("google", "token", async () => response({ error: "private details" }, status)),
+      (error) => error.status === status && !error.message.includes("private details")
+    );
+  }
 });

@@ -1,29 +1,38 @@
-import { visitorAccessToken } from "@/lib/oauth-tokens.server";
+import { visitorAccessTokenSession } from "@/lib/oauth-tokens.server";
 import { outlookRuleConditions } from "@/lib/mailbox-rules";
+import { classifyOAuthProviderError, withOAuthApiRetry } from "@/lib/oauth-refresh";
 
 const GRAPH = "https://graph.microsoft.com/v1.0";
 
 export async function graphRequest(accessToken, path, options = {}) {
-  const res = await fetch(`${GRAPH}${path}`, {
-    ...options,
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-      ...(options.headers || {}),
-    },
+  return withOAuthApiRetry(accessToken, async (token) => {
+    let response;
+    try {
+      response = await fetch(`${GRAPH}${path}`, {
+        ...options,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          ...(options.headers || {}),
+        },
+      });
+    } catch (error) {
+      throw classifyOAuthProviderError(error, "Outlook");
+    }
+    if (!response.ok) {
+      throw classifyOAuthProviderError(
+        Object.assign(new Error(`Outlook request failed (${response.status}).`), { status: response.status }),
+        "Outlook"
+      );
+    }
+    const text = await response.text();
+    return text ? JSON.parse(text) : null;
   });
-  if (!res.ok) {
-    const error = new Error(`Graph ${res.status}: ${await res.text()}`);
-    error.status = res.status;
-    throw error;
-  }
-  const text = await res.text();
-  return text ? JSON.parse(text) : null;
 }
 
 // The visitor's own Outlook tokens, from their own Microsoft sign-in.
 export async function getOutlookConnection(base44) {
-  const accessToken = await visitorAccessToken(base44, "outlook");
+  const accessToken = await visitorAccessTokenSession(base44, "outlook");
   return accessToken ? { accessToken } : null;
 }
 

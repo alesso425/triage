@@ -1,4 +1,6 @@
-import { Link } from "@tanstack/react-router";
+import { useEffect, useRef } from "react";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { Button } from "@/components/ui/button";
 import CalendarEventForm from "@/components/calendar/CalendarEventForm";
 import CalendarToolbar from "@/components/calendar/CalendarToolbar";
 import CalendarView from "@/components/calendar/CalendarView";
@@ -31,28 +33,65 @@ function SetupPrompt({ provider, configured }) {
   );
 }
 
-function ConnectionNotice({ provider, configured, connected }) {
-  if (!connected) {
+function ConnectionNotice({ provider, configured, connectionStatus, error, onRetry, checking }) {
+  if (connectionStatus === "not_connected") {
     return (
       <section className="mt-8 rounded-3xl border border-border/70 p-6">
         <h2 className="font-display text-xl">Connect {PROVIDER_LABELS[provider]}</h2>
-        <p className="mt-2 max-w-xl text-sm text-muted-foreground">Calendar permissions are separate from mailbox access. Triage requests only the calendar permissions needed to list and edit events.</p>
+        <p className="mt-2 max-w-xl text-sm text-muted-foreground">Calendar permissions are separate from mailbox access. Triage requests calendar and contacts permissions together.</p>
         {configured ? <a href={`/api/calendar/oauth/${provider}/start`} className="mt-5 inline-flex h-10 items-center rounded-full bg-foreground px-5 text-sm text-background">Connect calendar</a> : <Link to="/setup" className="mt-5 inline-flex h-10 items-center rounded-full border border-border px-5 text-sm">OAuth setup required</Link>}
       </section>
     );
   }
+  if (connectionStatus === "reconnect_required") {
+    return (
+      <section className="mt-8 rounded-3xl border border-destructive/30 bg-destructive/5 p-6">
+        <h2 className="font-display text-xl">Reconnect {PROVIDER_LABELS[provider]}</h2>
+        <p role="alert" className="mt-2 max-w-xl text-sm text-muted-foreground">The provider confirmed this authorization is no longer valid. Reconnect this calendar to restore access; your mailbox connection is unaffected.</p>
+        {configured ? <a href={`/api/calendar/oauth/${provider}/start?reauthorize=1`} className="mt-5 inline-flex h-10 items-center rounded-full bg-foreground px-5 text-sm text-background">Reconnect calendar</a> : <Link to="/setup" className="mt-5 inline-flex h-10 items-center rounded-full border border-border px-5 text-sm">OAuth setup required</Link>}
+      </section>
+    );
+  }
+  if (connectionStatus === "permissions_required") {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-secondary/40 px-4 py-3">
+        <p className="text-xs text-muted-foreground">Calendar access is healthy. Update the selected calendar account’s contacts permission once to enable contact lookup.</p>
+        {configured ? <a href={`/api/calendar/oauth/${provider}/start`} className="text-xs font-medium text-foreground underline-offset-4 hover:underline">Update calendar permissions</a> : <span className="text-xs text-muted-foreground">OAuth setup is required to update permissions.</span>}
+      </div>
+    );
+  }
+  if (connectionStatus === "temporarily_unavailable") {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-secondary/40 px-4 py-3">
+        <p role="status" className="text-xs text-muted-foreground">{error || "The calendar provider is temporarily unavailable. Your saved connection is retained; try again without reconnecting."}</p>
+        <Button type="button" size="sm" variant="outline" disabled={checking} onClick={onRetry}>{checking ? "Checking…" : "Try again"}</Button>
+      </div>
+    );
+  }
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-secondary/40 px-4 py-3">
-      <p className="text-xs text-muted-foreground">Connected to {PROVIDER_LABELS[provider]}. Calendar access can be renewed without changing mailbox access.</p>
-      {configured ? <a href={`/api/calendar/oauth/${provider}/start`} className="text-xs font-medium text-foreground underline-offset-4 hover:underline">Reconnect</a> : <span className="text-xs text-muted-foreground">Reconnection is unavailable until OAuth is configured.</span>}
-    </div>
+    <p role="status" className="rounded-2xl bg-secondary/40 px-4 py-3 text-xs text-muted-foreground">Connected to {PROVIDER_LABELS[provider]}. Access renews silently while the provider keeps authorization valid.</p>
   );
 }
 
 export default function CalendarPage({ search }) {
   const calendar = useCalendarData();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const consumedDraft = useRef(null);
+  const handoffDraft = location.state?.calendarDraft;
   const provider = calendar.connection?.provider;
   const supported = Boolean(PROVIDER_LABELS[provider]);
+
+  useEffect(() => {
+    if (!handoffDraft || consumedDraft.current === handoffDraft) return;
+    consumedDraft.current = handoffDraft;
+    calendar.createSuggestedDraft(handoffDraft);
+    navigate({
+      to: "/calendar",
+      replace: true,
+      state: (previous) => ({ ...previous, calendarDraft: undefined }),
+    });
+  }, [calendar.createSuggestedDraft, handoffDraft, navigate]);
 
   if (calendar.connectionLoading || !calendar.date) {
     return <p className="py-10 text-sm text-muted-foreground">Loading calendar…</p>;
@@ -69,9 +108,16 @@ export default function CalendarPage({ search }) {
       </header>
       {search.connected ? <p role="status" className="rounded-xl bg-secondary/50 px-4 py-3 text-sm">{PROVIDER_LABELS[provider]} connected.</p> : null}
       {search.error ? <p role="alert" className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{OAUTH_ERRORS[search.error]}</p> : null}
-      <ConnectionNotice provider={provider} configured={calendar.connection.configured} connected={calendar.connection.connected} />
+      <ConnectionNotice
+        provider={provider}
+        configured={calendar.connection.configured}
+        connectionStatus={calendar.connection.connectionStatus}
+        error={calendar.connection.error}
+        onRetry={calendar.retryConnection}
+        checking={calendar.loadingCalendars}
+      />
       {calendar.error && !calendar.draft ? <p role="alert" className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{calendar.error}</p> : null}
-      {calendar.connection.connected ? (
+      {calendar.connection.connected && ["connected", "permissions_required"].includes(calendar.connection.connectionStatus) ? (
         calendar.loadingCalendars && !calendar.calendars.length
           ? <p className="py-6 text-sm text-muted-foreground">Loading calendars…</p>
           : !calendar.calendars.length
@@ -94,9 +140,12 @@ export default function CalendarPage({ search }) {
                 <CalendarEventForm
                   key={calendar.draftKey}
                   event={calendar.draft.id ? calendar.draft : null}
+                  suggestion={calendar.draft.suggestion}
                   initialDate={calendar.draft.initialDate}
                   timeZone={calendar.timeZone}
                   calendarName={calendar.selectedCalendar?.name || PROVIDER_LABELS[provider]}
+                  calendarProvider={provider}
+                  connectionStatus={calendar.connection.connectionStatus}
                   busy={calendar.busy}
                   error={calendar.error}
                   readOnly={Boolean(calendar.draft.id && !calendar.selectedCalendar?.writable)}

@@ -28,7 +28,7 @@ const SYSTEM_FOLDERS = new Set([
   "chats",
 ]);
 
-export default function AccountFolderPicker({ account, value, onChange }) {
+export default function AccountFolderPicker({ account, value, onChange, disabled = false }) {
   const [custom, setCustom] = useState("");
   const folders = account.existing.filter(
     (folder) => folder.name && !SYSTEM_FOLDERS.has(folder.name.toLowerCase())
@@ -67,6 +67,12 @@ export default function AccountFolderPicker({ account, value, onChange }) {
         </span>
       </div>
 
+      {account.connectionStatus === "reconnect_required" ? (
+        <p role="alert" className="mt-2 text-xs text-destructive">Reconnect this mailbox to change its folder selection.</p>
+      ) : account.connectionStatus === "temporarily_unavailable" ? (
+        <p role="status" className="mt-2 text-xs text-muted-foreground">Folder settings are saved and will be available when this mailbox responds again.</p>
+      ) : null}
+
       <p className="mt-2 text-[12px] uppercase tracking-[0.14em] text-muted-foreground">
         Already in this mailbox
       </p>
@@ -77,6 +83,7 @@ export default function AccountFolderPicker({ account, value, onChange }) {
             <button
               key={folder.id}
               type="button"
+              disabled={disabled}
               onClick={() => toggle(folder.id)}
               className={cn(
                 "flex items-center gap-3 rounded-xl border px-4 py-3 text-left transition-colors duration-200",
@@ -124,6 +131,7 @@ export default function AccountFolderPicker({ account, value, onChange }) {
             {name}
             <button
               type="button"
+              disabled={disabled}
               onClick={() =>
                 onChange({
                   ...value,
@@ -148,6 +156,7 @@ export default function AccountFolderPicker({ account, value, onChange }) {
             <button
               key={name}
               type="button"
+              disabled={disabled}
               onClick={() => onChange({ ...value, newFolders: [...value.newFolders, name] })}
               className="rounded-full border border-dashed border-border px-3 py-1.5 text-[12px] text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground"
             >
@@ -159,6 +168,7 @@ export default function AccountFolderPicker({ account, value, onChange }) {
 
       <div className="mt-4 flex flex-col gap-2 sm:flex-row">
         <Input
+          disabled={disabled}
           value={custom}
           onChange={(event) => setCustom(event.target.value)}
           onKeyDown={(event) => {
@@ -169,6 +179,7 @@ export default function AccountFolderPicker({ account, value, onChange }) {
         />
         <button
           type="button"
+          disabled={disabled}
           onClick={addCustom}
           className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-border/70 px-4 text-sm transition-colors hover:border-foreground/40"
         >

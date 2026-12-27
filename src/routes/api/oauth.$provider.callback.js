@@ -84,8 +84,14 @@ export const Route = createFileRoute("/api/oauth/$provider/callback")({
           return setupRedirect(request, { error: "The mailbox sign-in expired. Please try again." });
         }
 
-        if (url.searchParams.has("error")) {
-          return setupRedirect(request, { error: "Mailbox sign-in was cancelled." });
+        const refusal = url.searchParams.get("error");
+        if (refusal) {
+          return setupRedirect(request, {
+            error:
+              refusal === "access_denied"
+                ? `The ${provider === "gmail" ? "Google" : "Microsoft"} sign-in was blocked. Add the account you sign in with as a test user on that app’s OAuth consent screen, then try again.`
+                : "Mailbox sign-in was cancelled.",
+          });
         }
 
         const code = url.searchParams.get("code");

@@ -1,0 +1,50 @@
+{
+  "name": "UsageEvent",
+  "type": "object",
+  "properties": {
+    "visitor_id": {
+      "type": "string",
+      "description": "The visitor whose action this record counts."
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "calendar_extraction",
+        "mail_send",
+        "imap_connect"
+      ],
+      "enumColors": [
+        "blue",
+        "green",
+        "yellow"
+      ],
+      "description": "The limited action that was performed."
+    }
+  },
+  "required": [
+    "visitor_id",
+    "kind"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

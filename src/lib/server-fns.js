@@ -80,6 +80,10 @@ export const saveMailDraft = createServerFn({ method: "POST" })
   )
   .handler((...args) => inboxHandlers.saveMailDraft(...args));
 
+export const registerAttachment = createServerFn({ method: "POST" })
+  .validator(z.object({ file_uri: z.string().min(1).max(600), name: z.string().min(1).max(200) }))
+  .handler((...args) => inboxHandlers.registerAttachment(...args));
+
 export const deleteMailDraft = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.string().min(1) }))
   .handler((...args) => inboxHandlers.deleteMailDraft(...args));
@@ -91,7 +95,11 @@ export const getMessageDetail = createServerFn({ method: "GET" })
 export const extractCalendarEventDraft = createServerFn({ method: "POST" })
   .validator(calendarEventExtractionInput)
   .handler(({ data, context }) =>
-    calendarEventExtractionHandlers.extractCalendarEventDraft(context.getBase44(), data)
+    calendarEventExtractionHandlers.extractCalendarEventDraft(
+      context.getBase44(),
+      data,
+      context.visitorId
+    )
   );
 
 export const sendReply = createServerFn({ method: "POST" })

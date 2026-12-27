@@ -1,0 +1,45 @@
+{
+  "name": "MailAttachment",
+  "type": "object",
+  "properties": {
+    "visitor_id": {
+      "type": "string",
+      "description": "The visitor who uploaded this file. Sending checks the file against it."
+    },
+    "file_uri": {
+      "type": "string",
+      "description": "Private storage reference returned by the upload."
+    },
+    "name": {
+      "type": "string",
+      "description": "The file name shown to the recipient."
+    }
+  },
+  "required": [
+    "visitor_id",
+    "file_uri",
+    "name"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "collaborator_role": "editor"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "collaborator_role": "editor"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "collaborator_role": "editor"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "collaborator_role": "editor"
+      }
+    }
+  }
+}

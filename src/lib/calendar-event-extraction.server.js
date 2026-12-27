@@ -2,6 +2,7 @@ import {
   calendarEventExtractionInput,
   normalizeCalendarEventSuggestion,
 } from "@/lib/calendar-event-extraction";
+import { consumeUsage } from "@/lib/rate-limit.server";
 import { visitorClient } from "@/lib/visitor.server";
 
 const RESPONSE_SCHEMA = {
@@ -51,8 +52,10 @@ Email fields:
 ${JSON.stringify(email)}`;
 }
 
-export async function extractCalendarEventDraft(base44, data) {
+export async function extractCalendarEventDraft(base44, data, visitorId) {
   const input = calendarEventExtractionInput.parse(data);
+  // Checked before the model runs, so a refused request spends nothing.
+  await consumeUsage(base44, visitorId, "calendar_extraction");
   const visitor = visitorClient(base44);
   const response = await visitor.asServiceRole.integrations.Core.InvokeLLM({
     prompt: buildPrompt(input),

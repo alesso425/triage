@@ -4,7 +4,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import ReplyAttachments from "@/components/inbox/ReplyAttachments";
-import { getMailboxes, saveMailDraft, sendNewMessage } from "@/lib/server-fns";
+import {
+  getMailboxes,
+  registerAttachment,
+  saveMailDraft,
+  sendNewMessage,
+} from "@/lib/server-fns";
 import { base44 } from "@/api/base44Client";
 
 export default function ComposeDialog({
@@ -79,6 +84,8 @@ export default function ComposeDialog({
       const uploaded = [];
       for (const file of list) {
         const { file_uri } = await base44.integrations.Core.UploadPrivateFile({ file });
+        // Recorded against this visitor, so only they can send it.
+        await registerAttachment({ data: { file_uri, name: file.name } });
         uploaded.push({ file_uri, name: file.name });
       }
       setFiles((current) => [...current, ...uploaded]);

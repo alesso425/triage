@@ -1,0 +1,40 @@
+{
+  "name": "VisitorKey",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Stable key name. One record holds the visitor-identity signing key."
+    },
+    "secret": {
+      "type": "string",
+      "description": "Random signing key for visitor cookies. Read by the server only."
+    }
+  },
+  "required": [
+    "name",
+    "secret"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

@@ -19,6 +19,7 @@ import {
 } from "@/lib/mail-core.server";
 import { isConfigured } from "@/lib/oauth-tokens.server";
 import { removeOutlookSubscription } from "@/lib/outlook-subscriptions.server";
+import { consumeUsage } from "@/lib/rate-limit.server";
 import { visitorClient } from "@/lib/visitor.server";
 import { saveCalendarProviderPreference } from "@/lib/calendar-preference.server";
 import { buildMailboxSetupAccounts } from "@/lib/mailbox-setup-state";
@@ -239,7 +240,10 @@ export const completeSetup = async ({ data, context }) => {
     return { folderCount: records.length };
   };
 
-export const connectImapMailbox = async ({ data, context }) => connectImapAccount(visitorClient(context.getBase44()), data);
+export const connectImapMailbox = async ({ data, context }) => {
+  await consumeUsage(context.getBase44(), context.visitorId, "imap_connect");
+  return connectImapAccount(visitorClient(context.getBase44()), data);
+};
 
 // Disconnecting works for every mailbox type and only touches this visitor's
 // own mail, folders, rules and trash.

@@ -10,6 +10,7 @@ import {
   isRecoveryOAuthConfigured,
 } from "@/lib/oauth-recovery.server";
 import { visitorCookieFromWorkspaceId } from "@/lib/oauth-recovery";
+import { redirectResponse } from "@/lib/route-redirect";
 import { setVisitorIdCookie } from "@/lib/visitor-cookie.server";
 import {
   exchangeCode,
@@ -34,7 +35,7 @@ function setupRedirect(request, { linked, error, restored, recoveryError } = {})
   if (error) destination.searchParams.set("link_error", error);
   if (restored) destination.searchParams.set("restored", "1");
   if (recoveryError) destination.searchParams.set("restore_error", recoveryError);
-  return Response.redirect(destination, 303);
+  return redirectResponse(destination, 303);
 }
 
 export const Route = createFileRoute("/api/oauth/$provider/callback")({
@@ -72,7 +73,7 @@ export const Route = createFileRoute("/api/oauth/$provider/callback")({
             const visitorId = visitorCookieFromWorkspaceId(workspace?.visitor_id);
             if (!visitorId) return setupRedirect(request, { recoveryError: "not_found" });
 
-            setVisitorIdCookie(visitorId);
+            await setVisitorIdCookie(visitorId, base44);
             return setupRedirect(request, { restored: true });
           } catch {
             return setupRedirect(request, { recoveryError: "authorization_failed" });

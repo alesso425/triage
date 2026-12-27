@@ -86,25 +86,33 @@ test("ownership cannot be changed through update operators or dotted paths", asy
 });
 
 test("private record and credential entities deny app users every direct operation", async () => {
-  const mailEntities = [
-    "MailMessage",
-    "MailFolder",
-    "FolderRule",
-    "MailTrash",
-    "MailDraft",
-    "MailBackfill",
-    "MailAccount",
-    "MailCredential",
-    "MailOAuthToken",
-    "CalendarOAuthToken",
-    "TriageSetup",
-    "PushSubscription",
-    "MailWebhookSubscription",
-  ];
-  for (const name of mailEntities) {
+  const expected = {
+    "MailMessage": "editor",
+    "MailFolder": "editor",
+    "FolderRule": "editor",
+    "MailTrash": "editor",
+    "MailDraft": "editor",
+    "MailBackfill": "editor",
+    "MailAccount": "editor",
+    "MailAttachment": "editor",
+    "TriageSetup": "editor",
+    "PushSubscription": "editor",
+    "MailWebhookSubscription": "editor",
+    // Tokens and credentials stay with the app owner: the server reads them
+    // through the service role, never the browser.
+    "MailCredential": "admin",
+    "MailOAuthToken": "admin",
+    "CalendarOAuthToken": "admin",
+    "VisitorKey": "admin",
+    "UsageEvent": "admin",
+  };
+  for (const [name, role] of Object.entries(expected)) {
     const schema = JSON.parse(await readFile(new URL(`../base44/entities/${name}.jsonc`, import.meta.url), "utf8"));
+    const condition = role === "admin"
+      ? { user_condition: { role: "admin" } }
+      : { user_condition: { collaborator_role: "editor" } };
     for (const operation of ["read", "create", "update", "delete"]) {
-      assert.deepEqual(schema.rls[operation], { user_condition: { collaborator_role: "editor" } }, `${name}.${operation}`);
+      assert.deepEqual(schema.rls[operation], condition, `${name}.${operation}`);
     }
   }
 });

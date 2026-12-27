@@ -11,6 +11,8 @@ import {
   VISITOR_COOKIE_OPTIONS,
   VISITOR_UUID_PATTERN,
 } from "@/lib/visitor-cookie";
+import { loadVisitorSecret } from "@/lib/visitor-token.server";
+import { signVisitorToken, verifyVisitorToken } from "@/lib/visitor-token";
 
 function withLocalBase44Headers(request) {
   const appId = import.meta.env.DEV ? import.meta.env.VITE_BASE44_APP_ID : null;
@@ -23,10 +25,24 @@ function withLocalBase44Headers(request) {
   return new Request(request, { headers });
 }
 
-function getVisitorId() {
+// Only a token this server signed, and that hasn't expired, names a workspace.
+// Anything else starts a fresh one instead of being trusted as another visitor.
+async function getVisitorId(getBase44) {
+  const secret = await loadVisitorSecret(getBase44());
   const existing = getCookie(VISITOR_COOKIE);
-  if (existing && VISITOR_UUID_PATTERN.test(existing)) return existing;
 
+  if (secret) {
+    const verified = existing ? await verifyVisitorToken(existing, secret) : null;
+    if (verified) return verified;
+
+    const visitorId = crypto.randomUUID();
+    setCookie(VISITOR_COOKIE, await signVisitorToken(visitorId, secret), VISITOR_COOKIE_OPTIONS);
+    return visitorId;
+  }
+
+  // If the signing key can't be stored, keep the old unsigned identity so mail
+  // still works rather than handing out a new workspace on every request.
+  if (existing && VISITOR_UUID_PATTERN.test(existing)) return existing;
   const visitorId = crypto.randomUUID();
   setCookie(VISITOR_COOKIE, visitorId, VISITOR_COOKIE_OPTIONS);
   return visitorId;
@@ -34,8 +50,8 @@ function getVisitorId() {
 
 // The platform headers are only needed if a handler calls Base44, so the client
 // stays lazy. A random HttpOnly cookie gives each browser an isolated workspace.
-const withGetBase44 = (next, request = getRequest()) => {
-  const visitorId = getVisitorId();
+const withGetBase44 = async (next, request = getRequest()) => {
+  let visitorId = "";
   let client;
   const getBase44 = () => {
     if (client) return client;
@@ -49,6 +65,9 @@ const withGetBase44 = (next, request = getRequest()) => {
     });
     return client;
   };
+
+  // The proxy reads `visitorId` when it is used, so resolving it here is safe.
+  visitorId = await getVisitorId(getBase44);
   return next({ context: { getBase44, visitorId } });
 };
 

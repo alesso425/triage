@@ -1,4 +1,3 @@
-
 // Records that belong to one visitor's mailboxes. Every read, create and
 // delete on these is narrowed to the visitor who owns them.
 const SCOPED = new Set([
@@ -9,6 +8,7 @@ const SCOPED = new Set([
   "MailDraft",
   "MailBackfill",
   "MailAccount",
+  "MailAttachment",
   "MailCredential",
   "MailOAuthToken",
   "CalendarOAuthToken",

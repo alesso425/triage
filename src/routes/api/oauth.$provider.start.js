@@ -5,6 +5,7 @@ import {
   isProvider,
   redirectUriFor,
 } from "@/lib/oauth-tokens.server";
+import { redirectResponse } from "@/lib/route-redirect";
 
 const STATE_COOKIE = "__Host-triage-oauth-state";
 
@@ -21,7 +22,7 @@ export const Route = createFileRoute("/api/oauth/$provider/start")({
         if (!destination) {
           const setup = new URL("/setup", request.url);
           setup.searchParams.set("link_error", "Configure the mailbox OAuth credentials first.");
-          return Response.redirect(setup, 303);
+          return redirectResponse(setup, 303);
         }
 
         setCookie(STATE_COOKIE, state, {
@@ -31,7 +32,7 @@ export const Route = createFileRoute("/api/oauth/$provider/start")({
           path: "/",
           maxAge: 600,
         });
-        return Response.redirect(destination, 302);
+        return redirectResponse(destination, 302);
       },
     },
   },

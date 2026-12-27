@@ -14,7 +14,9 @@ import {
   trashInProvider,
   trashSnapshot,
 } from "@/lib/mail-core.server";
+import { assertOwnedAttachments, recordAttachment } from "@/lib/attachments.server";
 import { fetchMessageDetail } from "@/lib/message-detail.server";
+import { consumeUsage } from "@/lib/rate-limit.server";
 import {
   deleteProviderDraft,
   deliverNewMessage,
@@ -405,11 +407,13 @@ export const saveMailDraft = async ({ data, context }) => {
       }
     }
 
+    // Only a file this visitor uploaded may travel with the draft.
+    const attachments = await assertOwnedAttachments(base44, data.attachments);
     const providerDraft = await saveProviderDraft(
       base44,
       entry,
       replyRecord,
-      data,
+      { ...data, attachments },
       previous || {}
     );
     const values = {
@@ -421,7 +425,7 @@ export const saveMailDraft = async ({ data, context }) => {
       bcc: data.bcc || "",
       subject: data.subject || "",
       body: data.body || "",
-      attachments: data.attachments || [],
+      attachments,
       saved_at: new Date().toISOString(),
       ...providerDraft,
     };
@@ -447,6 +451,10 @@ export const saveMailDraft = async ({ data, context }) => {
     }
     return { ...saved, provider: entry.label };
   };
+
+// A file becomes attachable only once this visitor's upload is recorded.
+export const registerAttachment = async ({ data, context }) =>
+    recordAttachment(visitorClient(context.getBase44()), data);
 
 export const deleteMailDraft = async ({ data, context }) => {
     const base44 = visitorClient(context.getBase44());
@@ -502,7 +510,9 @@ export const sendReply = async ({ data, context }) => {
     const record = await base44.asServiceRole.entities.MailMessage.get(data.id);
     const entry = await getSourceEntry(base44, record.source || "outlook");
     if (!entry) throw new Error("That mailbox isn’t connected any more.");
-    const result = await deliverReply(base44, entry, record, data);
+    const attachments = await assertOwnedAttachments(base44, data.attachments);
+    await consumeUsage(context.getBase44(), context.visitorId, "mail_send");
+    const result = await deliverReply(base44, entry, record, { ...data, attachments });
     const draft_cleanup_error = await removeSentDraft(
       base44,
       entry,
@@ -519,7 +529,9 @@ export const sendNewMessage = async ({ data, context }) => {
     const entry = (await getSources(base44)).find((source) => source.source === data.source);
     if (!entry) throw new Error("Connect a mailbox before sending an email.");
     const { source, draft_id, ...message } = data;
-    const result = await deliverNewMessage(base44, entry, message);
+    const attachments = await assertOwnedAttachments(base44, message.attachments);
+    await consumeUsage(context.getBase44(), context.visitorId, "mail_send");
+    const result = await deliverNewMessage(base44, entry, { ...message, attachments });
     const draft_cleanup_error = await removeSentDraft(
       base44,
       entry,

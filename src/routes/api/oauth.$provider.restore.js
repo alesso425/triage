@@ -5,13 +5,14 @@ import {
   recoveryAuthorizeUrl,
 } from "@/lib/oauth-recovery.server";
 import { isProvider, redirectUriFor } from "@/lib/oauth-tokens.server";
+import { redirectResponse } from "@/lib/route-redirect";
 
 const STATE_COOKIE = "__Host-triage-workspace-recovery-state";
 
 function setupRedirect(request, error) {
   const destination = new URL("/setup", request.url);
   if (error) destination.searchParams.set("restore_error", error);
-  return Response.redirect(destination, 303);
+  return redirectResponse(destination, 303);
 }
 
 export const Route = createFileRoute("/api/oauth/$provider/restore")({
@@ -34,7 +35,7 @@ export const Route = createFileRoute("/api/oauth/$provider/restore")({
           path: "/",
           maxAge: 600,
         });
-        return Response.redirect(destination, 302);
+        return redirectResponse(destination, 302);
       },
     },
   },

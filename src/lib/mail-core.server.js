@@ -54,7 +54,7 @@ import {
   withImap,
 } from "@/lib/imap.server";
 import { clearConnection } from "@/lib/oauth-tokens.server";
-import { normalizeImapConnectionTarget } from "@/lib/imap-target";
+import { assertPublicImapHost, normalizeImapConnectionTarget } from "@/lib/imap-target";
 import { rulesForSource } from "@/lib/mailbox-rules";
 import { classifyMessages } from "@/lib/triage.server";
 import { executeMailboxActions } from "@/lib/automation-actions";
@@ -1108,6 +1108,9 @@ export async function connectImapAccount(base44, input) {
       password: input.password,
     };
   }
+
+  // Before the server opens a socket: the hostname must point somewhere public.
+  await assertPublicImapHost(config.host);
 
   const folders = await listImapFolders(config).catch(() => {
     throw new Error(

@@ -12,13 +12,14 @@ import {
   saveCalendarConnection,
 } from "@/lib/calendar-oauth.server";
 import { loadSetup } from "@/lib/mail-core.server";
+import { redirectResponse } from "@/lib/route-redirect";
 import { visitorClient } from "@/lib/visitor.server";
 
 const STATE_COOKIE = "__Host-triage-calendar-oauth-state";
 const STATE_COOKIE_OPTIONS = { httpOnly: true, secure: true, sameSite: "lax", path: "/" };
 
 function calendarRedirect(request, continuation, result = {}) {
-  return Response.redirect(calendarOAuthReturnUrl(request.url, continuation, result), 303);
+  return redirectResponse(calendarOAuthReturnUrl(request.url, continuation, result), 303);
 }
 
 export const Route = createFileRoute("/api/calendar/oauth/$provider/callback")({

@@ -14,12 +14,13 @@ import {
   shouldStartCalendarOAuth,
 } from "@/lib/calendar-oauth-state";
 import { loadSetup } from "@/lib/mail-core.server";
+import { redirectResponse } from "@/lib/route-redirect";
 import { visitorClient } from "@/lib/visitor.server";
 
 const STATE_COOKIE = "__Host-triage-calendar-oauth-state";
 
 function calendarRedirect(request, continuation, result) {
-  return Response.redirect(calendarOAuthReturnUrl(request.url, continuation, result), 303);
+  return redirectResponse(calendarOAuthReturnUrl(request.url, continuation, result), 303);
 }
 
 export const Route = createFileRoute("/api/calendar/oauth/$provider/start")({
@@ -65,7 +66,7 @@ export const Route = createFileRoute("/api/calendar/oauth/$provider/start")({
           path: "/",
           maxAge: 600,
         });
-        return Response.redirect(destination, 302);
+        return redirectResponse(destination, 302);
       },
     },
   },

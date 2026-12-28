@@ -51,7 +51,7 @@ export default function MailboxOptions({ accounts = [], allowRestore = false, on
       window.dispatchEvent(new Event("mailboxes:changed"));
       onChanged?.();
     } else if (failed) {
-      setNote(params.get("reason") || "Couldn’t link that mailbox.");
+      setNote(failed || params.get("reason") || "Couldn’t link that mailbox.");
     } else if (recoveryFailed) {
       setNote(
         recoveryFailed === "cancelled"
@@ -298,7 +298,7 @@ export default function MailboxOptions({ accounts = [], allowRestore = false, on
         </div>
       ) : null}
 
-      {origin && accounts.length > 0 && (!gmail || !outlook) ? (
+      {origin && (!gmail || !outlook) ? (
         <div className="mt-3 max-w-xl rounded-xl border border-dashed border-border/70 px-3.5 py-3">
           <p className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
             Authorized redirect URI

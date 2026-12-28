@@ -29,6 +29,24 @@ const STATE_COOKIE_OPTIONS = {
   path: "/",
 };
 
+// A refused sign-in says which setting has to change, so each message names it.
+function refusalMessage(provider, code) {
+  const label = provider === "gmail" ? "Google" : "Microsoft";
+  if (code === "org_internal") {
+    return "That Google app only allows accounts inside one Google Workspace organization. Set its OAuth consent screen User type to External, then add the account you sign in with as a test user.";
+  }
+  if (code === "admin_policy_enforced") {
+    return "Your Google Workspace administrator blocks this app. In the Admin console open Security > Access and data control > API controls > Manage App Access, add this app’s OAuth client ID and set it to Trusted.";
+  }
+  if (code === "unauthorized_client" || code === "invalid_client") {
+    return `The ${label} OAuth client rejected this app. Check that the client ID and secret on the Secrets page belong to the same OAuth app, and that its redirect URI is registered.`;
+  }
+  if (code === "access_denied") {
+    return `The ${label} sign-in was blocked. Add the account you sign in with as a test user on that app’s OAuth consent screen, then try again.`;
+  }
+  return "Mailbox sign-in was cancelled.";
+}
+
 function setupRedirect(request, { linked, error, restored, recoveryError } = {}) {
   const destination = new URL("/setup", request.url);
   if (linked) destination.searchParams.set("linked", linked);
@@ -86,12 +104,7 @@ export const Route = createFileRoute("/api/oauth/$provider/callback")({
 
         const refusal = url.searchParams.get("error");
         if (refusal) {
-          return setupRedirect(request, {
-            error:
-              refusal === "access_denied"
-                ? `The ${provider === "gmail" ? "Google" : "Microsoft"} sign-in was blocked. Add the account you sign in with as a test user on that app’s OAuth consent screen, then try again.`
-                : "Mailbox sign-in was cancelled.",
-          });
+          return setupRedirect(request, { error: refusalMessage(provider, refusal) });
         }
 
         const code = url.searchParams.get("code");

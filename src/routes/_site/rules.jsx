@@ -107,7 +107,8 @@ function RulesPage() {
       <h1 className="font-display text-[42px] leading-none tracking-tight md:text-[52px]">Rules</h1>
       <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
         New rules are installed in the selected mailbox’s native rule system and move matching
-        incoming mail into the chosen folder.
+        incoming mail into the chosen folder. When more than one rule matches a message, the
+        newest rule wins.
       </p>
       {mailbox ? (
         <p className="mt-2 text-xs text-muted-foreground">

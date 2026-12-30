@@ -1,4 +1,4 @@
-import { classifyOAuthProviderError, withOAuthApiRetry } from "@/lib/oauth-refresh";
+import { classifyOAuthProviderError, withOAuthApiRetry } from "./oauth-refresh.js";
 
 async function providerProfile(url, accessToken, provider) {
   return withOAuthApiRetry(accessToken, async (token) => {

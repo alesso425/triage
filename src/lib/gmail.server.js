@@ -118,16 +118,22 @@ export async function fetchGmailFolderMessages(accessToken, labelId, max = 30) {
   return gmailMetadata(accessToken, ids);
 }
 
-// One page of mail older than `before` (epoch seconds), newest first, so the
-// backfill walks further back into the inbox on every pass.
-export async function fetchGmailOlderPage(accessToken, { max = 40, before = 0 } = {}) {
-  const query = before ? `in:inbox before:${before}` : "in:inbox";
-  const list = await gmailRequest(
-    accessToken,
-    `/messages?maxResults=${max}&q=${encodeURIComponent(query)}`
-  );
+// One page of the inbox's history, newest first, so the backfill walks further
+// back on every pass. Gmail's own page marker keeps the walk exact; `before`
+// (epoch seconds) is the fallback for when that marker has expired.
+export async function fetchGmailOlderPage(accessToken, { max = 40, before = 0, pageToken = "" } = {}) {
+  const params = new URLSearchParams({ maxResults: String(max) });
+  if (pageToken) {
+    params.set("pageToken", pageToken);
+  } else {
+    params.set("q", before ? `in:inbox before:${before}` : "in:inbox");
+  }
+  const list = await gmailRequest(accessToken, `/messages?${params.toString()}`);
   const ids = (list?.messages ?? []).map((message) => message.id);
-  return { messages: await gmailMetadata(accessToken, ids) };
+  return {
+    messages: await gmailMetadata(accessToken, ids),
+    nextPageToken: list?.nextPageToken || "",
+  };
 }
 
 export async function gmailInboxTotal(accessToken) {

@@ -18,6 +18,13 @@ import {
   providerCache,
   withImapEntry,
 } from "@/lib/mail-core.server";
+import {
+  encodeBackfillCursor,
+  epochSeconds,
+  oldestStamp,
+  pageHasMore,
+  parseBackfillCursor,
+} from "@/lib/backfill-cursor";
 
 // How many older messages one pass reads. Small enough that a single click
 // finishes comfortably, large enough to make visible progress.
@@ -69,47 +76,78 @@ async function inboxTotal(entry) {
     : outlookInboxTotal(token).catch(() => 0);
 }
 
-function oldestStamp(records) {
-  let oldest = "";
-  for (const record of records) {
-    if (!oldest || record.received_at < oldest) oldest = record.received_at;
-  }
-  return oldest;
-}
-
 // One page of mail older than the cursor, newest first, plus the cursor the
-// next pass continues from.
+// next pass continues from and whether the provider has anything older left.
 async function olderPage(entry, cursor, batch) {
   if (entry.provider === "imap") {
     const messages = await imapInboxPageOn(entry.client, batch, Number(cursor) || 0);
     const records = messages.map((message) => toImapMessageRecord(message, entry));
     const uids = messages.map((message) => Number(message.uid)).filter(Number.isFinite);
-    return { records, cursor: uids.length ? String(Math.min(...uids)) : cursor };
+    return {
+      records,
+      cursor: uids.length ? String(Math.min(...uids)) : cursor,
+      hasMore: pageHasMore({ count: messages.length, batch }),
+    };
   }
 
   if (entry.provider === "gmail") {
     const token = entry.connection.accessToken;
+    const state = parseBackfillCursor(cursor);
+    const before = Number(state.before) || 0;
     const labels = await fetchGmailLabels(token).catch(() => []);
     const labelNames = new Map(labels.map((label) => [label.id, label.name]));
-    const page = await fetchGmailOlderPage(token, { max: batch, before: Number(cursor) || 0 });
+    let page;
+    try {
+      page = await fetchGmailOlderPage(token, { max: batch, before, pageToken: state.token });
+    } catch (error) {
+      // Gmail forgets a page marker after a while; the timestamp resumes the walk.
+      if (!state.token) throw error;
+      page = await fetchGmailOlderPage(token, { max: batch, before });
+    }
     const records = page.messages.map((message) =>
       toGmailMessageRecord(message, entry.account?.email || "", labelNames)
     );
-    const oldest = oldestStamp(records);
     return {
       records,
-      cursor: oldest ? String(Math.floor(new Date(oldest).getTime() / 1000)) : cursor,
+      cursor: encodeBackfillCursor({
+        token: page.nextPageToken,
+        before: epochSeconds(oldestStamp(records)) || state.before,
+      }),
+      hasMore: pageHasMore({
+        count: page.messages.length,
+        batch,
+        marker: page.nextPageToken,
+      }),
     };
   }
 
   const token = entry.connection.accessToken;
+  const state = parseBackfillCursor(cursor);
   const folders = await fetchMailFolders(token).catch(() => []);
   const folderNames = new Map(folders.map((folder) => [folder.id, folder.displayName]));
-  const messages = await fetchInboxOlderPage(token, { top: batch, before: cursor });
-  const records = messages.map((message) =>
+  let page;
+  try {
+    page = await fetchInboxOlderPage(token, {
+      top: batch,
+      before: state.before,
+      nextLink: state.next,
+    });
+  } catch (error) {
+    // An expired page marker falls back to the timestamp the walk had reached.
+    if (!state.next) throw error;
+    page = await fetchInboxOlderPage(token, { top: batch, before: state.before });
+  }
+  const records = page.messages.map((message) =>
     toMessageRecord(message, folderNames, entry.account?.email || "")
   );
-  return { records, cursor: oldestStamp(records) || cursor };
+  return {
+    records,
+    cursor: encodeBackfillCursor({
+      next: page.nextLink,
+      before: oldestStamp(records) || state.before,
+    }),
+    hasMore: pageHasMore({ count: page.messages.length, batch, marker: page.nextLink }),
+  };
 }
 
 // Reads the next batch of older mail in the focused mailbox, sorts it with the
@@ -143,7 +181,7 @@ export async function runBackfill(base44) {
       total,
       cursor: page.cursor || cursor,
       scanned: page.records.length,
-      done: page.records.length < BATCH,
+      done: !page.hasMore,
       ...sync,
     };
   });

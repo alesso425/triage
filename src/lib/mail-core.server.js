@@ -55,7 +55,7 @@ import {
 } from "@/lib/imap.server";
 import { clearConnection } from "@/lib/oauth-tokens.server";
 import { assertPublicImapHost, normalizeImapConnectionTarget } from "@/lib/imap-target";
-import { rulesForSource } from "@/lib/mailbox-rules";
+import { orderRulesForPrecedence, rulesForSource } from "@/lib/mailbox-rules";
 import { classifyMessages } from "@/lib/triage.server";
 import { executeMailboxActions } from "@/lib/automation-actions";
 import { deleteImapMailbox, deleteMailboxRecords } from "@/lib/mailbox-lifecycle";
@@ -754,10 +754,12 @@ export async function applyAutomation(base44, entry, sourceFolders, messages, ca
   if (verdicts.length) await base44.asServiceRole.entities.MailMessage.bulkUpdate(verdicts);
 
   const verdictById = new Map(verdicts.map((verdict) => [verdict.id, verdict]));
-  const rules = rulesForSource(
-    pageItems(await base44.asServiceRole.entities.FolderRule.filter({}, { limit: 200 })),
-    entry.source
-  ).filter((rule) => rule.enabled);
+  const rules = orderRulesForPrecedence(
+    rulesForSource(
+      pageItems(await base44.asServiceRole.entities.FolderRule.filter({}, { limit: 200 })),
+      entry.source
+    ).filter((rule) => rule.enabled)
+  );
 
   const actions = [];
   const clearErrorIds = [];

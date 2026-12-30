@@ -14,6 +14,14 @@ export function rulesForSource(rules, source) {
   });
 }
 
+// When more than one rule matches the same message the newest rule wins: it is
+// the one the person chose last, and it is the order the Rules page lists them in.
+export function orderRulesForPrecedence(rules) {
+  return [...rules].sort((left, right) =>
+    String(right.created_date || "").localeCompare(String(left.created_date || ""))
+  );
+}
+
 export function gmailFilterPayload(matchValue, labelId) {
   const phrase = String(matchValue).trim().replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   return {

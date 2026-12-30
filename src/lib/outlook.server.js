@@ -6,9 +6,11 @@ const GRAPH = "https://graph.microsoft.com/v1.0";
 
 export async function graphRequest(accessToken, path, options = {}) {
   return withOAuthApiRetry(accessToken, async (token) => {
+    // A page marker from Graph is already a full URL; everything else is a path.
+    const target = /^https:\/\//i.test(path) ? path : `${GRAPH}${path}`;
     let response;
     try {
-      response = await fetch(`${GRAPH}${path}`, {
+      response = await fetch(target, {
         ...options,
         headers: {
           Authorization: `Bearer ${token}`,
@@ -69,7 +71,13 @@ export async function fetchMailFolderMessages(accessToken, folderId, top = 30) {
 
 // One page of mail older than `before` (ISO timestamp), newest first, so the
 // backfill walks further back into the inbox on every pass.
-export async function fetchInboxOlderPage(accessToken, { top = 40, before = "" } = {}) {
+// Graph's next link keeps the walk exact. It is only followed when it points at
+// Graph itself, so a stored cursor can never carry the visitor's token elsewhere.
+export async function fetchInboxOlderPage(accessToken, { top = 40, before = "", nextLink = "" } = {}) {
+  if (nextLink && nextLink.startsWith(`${GRAPH}/`)) {
+    const page = await graphRequest(accessToken, nextLink);
+    return { messages: page?.value ?? [], nextLink: page?.["@odata.nextLink"] || "" };
+  }
   const filter = before
     ? `&$filter=${encodeURIComponent(`receivedDateTime lt ${before}`)}`
     : "";
@@ -77,7 +85,7 @@ export async function fetchInboxOlderPage(accessToken, { top = 40, before = "" }
     accessToken,
     `/me/mailFolders/inbox/messages?$top=${top}&$select=${MESSAGE_SELECT}&$orderby=receivedDateTime desc${filter}`
   );
-  return data?.value ?? [];
+  return { messages: data?.value ?? [], nextLink: data?.["@odata.nextLink"] || "" };
 }
 
 export async function outlookInboxTotal(accessToken) {

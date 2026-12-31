@@ -6,11 +6,9 @@ import { Textarea } from "@/components/ui/textarea";
 import ReplyAttachments from "@/components/inbox/ReplyAttachments";
 import {
   getMailboxes,
-  registerAttachment,
   saveMailDraft,
   sendNewMessage,
 } from "@/lib/server-fns";
-import { base44 } from "@/api/base44Client";
 
 export default function ComposeDialog({
   open,
@@ -83,10 +81,11 @@ export default function ComposeDialog({
     try {
       const uploaded = [];
       for (const file of list) {
-        const { file_uri } = await base44.integrations.Core.UploadPrivateFile({ file });
-        // Recorded against this visitor, so only they can send it.
-        await registerAttachment({ data: { file_uri, name: file.name } });
-        uploaded.push({ file_uri, name: file.name });
+        const form = new FormData();
+        form.append("file", file);
+        const response = await fetch("/api/attachments", { method: "POST", body: form });
+        if (!response.ok) throw new Error("That file couldn’t be attached.");
+        uploaded.push(await response.json());
       }
       setFiles((current) => [...current, ...uploaded]);
     } catch {

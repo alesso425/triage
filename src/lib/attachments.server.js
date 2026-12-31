@@ -1,5 +1,5 @@
-// Uploads are recorded against the visitor who made them, so a file reference
-// handed to a send is checked against that visitor's own uploads. Pass the
+// Called by the upload route with the file address it created itself, so the
+// recorded upload is always one this visitor's own request produced. Pass the
 // visitor-scoped client, which narrows every read and create automatically.
 export async function recordAttachment(base44, { file_uri, name }) {
   const files = base44.asServiceRole.entities.MailAttachment;

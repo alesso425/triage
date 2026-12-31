@@ -14,7 +14,7 @@ import {
   trashInProvider,
   trashSnapshot,
 } from "@/lib/mail-core.server";
-import { assertOwnedAttachments, recordAttachment } from "@/lib/attachments.server";
+import { assertOwnedAttachments } from "@/lib/attachments.server";
 import { fetchMessageDetail } from "@/lib/message-detail.server";
 import { consumeUsage } from "@/lib/rate-limit.server";
 import {
@@ -451,10 +451,6 @@ export const saveMailDraft = async ({ data, context }) => {
     }
     return { ...saved, provider: entry.label };
   };
-
-// A file becomes attachable only once this visitor's upload is recorded.
-export const registerAttachment = async ({ data, context }) =>
-    recordAttachment(visitorClient(context.getBase44()), data);
 
 export const deleteMailDraft = async ({ data, context }) => {
     const base44 = visitorClient(context.getBase44());

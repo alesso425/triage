@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -240,6 +241,17 @@ export default function MailboxOptions({ accounts = [], allowRestore = false, on
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      <p className="mt-2.5 max-w-xl text-[12px] leading-relaxed text-muted-foreground">
+        Triage reads and files your mail only after you connect a mailbox.{" "}
+        <Link
+          to="/privacy"
+          className="text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground"
+        >
+          Read the Privacy Policy
+        </Link>
+        .
+      </p>
 
       {accounts.length > 0 ? (
         <p className="mt-2.5 max-w-xl text-[12px] leading-relaxed text-muted-foreground">

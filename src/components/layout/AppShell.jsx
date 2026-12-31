@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import MailboxSwitcher from "@/components/layout/MailboxSwitcher";
+import AppFooter from "@/components/layout/AppFooter";
 import { getMailboxes } from "@/lib/server-fns";
 
 const NAV = [
@@ -93,6 +94,8 @@ export default function AppShell() {
         <main className="flex-1 px-5 py-8 md:px-12 md:py-12 lg:px-16">
           <Outlet />
         </main>
+
+        <AppFooter />
       </div>
     </div>
   );

@@ -9,6 +9,7 @@ import {
   saveOutlookDraft,
 } from "@/lib/outlook.server";
 import { sendSmtpMessage } from "@/lib/smtp.server";
+import { assertOwnedAttachments } from "@/lib/attachments.server";
 import { fetchMessageDetail } from "@/lib/message-detail.server";
 import { simplifiedThread } from "@/lib/mail-text";
 import {
@@ -188,9 +189,12 @@ function buildMime(message) {
   ].join("\r\n");
 }
 
+// Only a file this visitor recorded as their own upload may be signed and read.
+// The caller's file_uri is checked against that visitor's records, never trusted.
 async function readUploadedFile(base44, item) {
+  const [owned] = await assertOwnedAttachments(base44, [item]);
   const { signed_url } = await base44.asServiceRole.integrations.Core.CreateFileSignedUrl({
-    file_uri: item.file_uri,
+    file_uri: owned.file_uri,
     expires_in: 120,
   });
   const response = await fetch(signed_url);

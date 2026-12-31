@@ -11,12 +11,14 @@
       "enum": [
         "calendar_extraction",
         "mail_send",
-        "imap_connect"
+        "imap_connect",
+        "mail_sync"
       ],
       "enumColors": [
         "blue",
         "green",
-        "yellow"
+        "yellow",
+        "purple"
       ],
       "description": "The limited action that was performed."
     }

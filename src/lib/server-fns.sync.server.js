@@ -13,9 +13,13 @@ import {
   syncMailbox,
   withImapEntry,
 } from "@/lib/mail-core.server";
+import { consumeUsage } from "@/lib/rate-limit.server";
 import { visitorClient } from "@/lib/visitor.server";
 
 export const syncInbox = async ({ context }) => {
+    // A sync reads the mailbox and can run AI classification, so it counts
+    // against the visitor's budget before any of that work starts.
+    await consumeUsage(context.getBase44(), context.visitorId, "mail_sync");
     const requestUrl = new URL(getRequest().url);
     return runSync(
       visitorClient(context.getBase44()),
@@ -26,6 +30,7 @@ export const syncInbox = async ({ context }) => {
   };
 
 export const rerunAutomation = async ({ context }) => {
+    await consumeUsage(context.getBase44(), context.visitorId, "mail_sync");
     const base44 = visitorClient(context.getBase44());
     const { focused, sources } = await getFocus(base44);
     const entry = sources.find((item) => item.source === focused);
@@ -66,5 +71,7 @@ export const rerunAutomation = async ({ context }) => {
 
 export const getBackfillState = async ({ context }) => readBackfillState(visitorClient(context.getBase44()));
 
-export const runBackfill = async ({ context }) => runBackfillBatch(visitorClient(context.getBase44()));
-
+export const runBackfill = async ({ context }) => {
+    await consumeUsage(context.getBase44(), context.visitorId, "mail_sync");
+    return runBackfillBatch(visitorClient(context.getBase44()));
+  };

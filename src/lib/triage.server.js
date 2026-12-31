@@ -65,20 +65,19 @@ export async function classifyMessages(base44, messages, folders) {
   }
   const results = response.results;
   const byId = new Map(results.map((item) => [item.id, item]));
-  const missingCount = messages.filter((mail) => !byId.has(mail.id)).length;
-  if (missingCount) {
-    throw new Error(
-      `The inbox classifier missed ${missingCount} message${missingCount === 1 ? "" : "s"}; they will be retried on the next sync.`
-    );
+  // A reply that answers only some of the batch used to fail the whole call, so
+  // one omitted message blocked the sorting of every other message with it. The
+  // ones it did answer are kept; the rest stay unclassified and are retried.
+  if (!messages.some((mail) => byId.has(mail.id))) {
+    throw new Error("The inbox classifier returned no usable results.");
   }
 
   return messages
     .map((mail) => {
       const verdict = byId.get(mail.id);
       if (!verdict) return null;
-      const folder = folders.find(
-        (name) => name.toLowerCase() === String(verdict.suggested_folder || "").toLowerCase()
-      );
+      const suggestion = String(verdict.suggested_folder || "").trim().toLowerCase();
+      const folder = folders.find((name) => name.toLowerCase() === suggestion);
       return {
         id: mail.id,
         summary: String(verdict.summary || "").slice(0, 240),

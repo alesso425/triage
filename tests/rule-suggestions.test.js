@@ -28,6 +28,27 @@ test("suggests repeated sender and normalized subject trends with a rationale", 
   assert.match(subjectSuggestion.reason, /recent emails/);
 });
 
+test("a subject suggestion always matches the subjects it was drawn from", () => {
+  const subjects = ["Budget for Q4", "Re: Budget for Q4", "Fwd: Budget for Q4"];
+  const suggestions = suggestMailboxRules({
+    source: "gmail",
+    now,
+    messages: subjects.flatMap((subject, index) =>
+      messages(1, { from_email: `person-${index}@vendor.test`, subject })
+    ),
+  });
+
+  const suggestion = suggestions.find((item) => item.kind === "subject");
+  assert.ok(suggestion);
+  // The grouped words read as "budget q4", which appears in none of the real
+  // subjects ("budget for q4"), so that rule would never fire. The word the
+  // subjects do share is used instead.
+  assert.equal(suggestion.matchValue, "budget");
+  assert.ok(
+    subjects.every((subject) => subject.toLowerCase().includes(suggestion.matchValue))
+  );
+});
+
 test("does not suggest groups below thresholds, stale mail, or existing rules", () => {
   const oldMessages = messages(4, {
     from_email: "old@vendor.test",

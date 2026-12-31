@@ -11,34 +11,58 @@ import { runForEachVisitor } from "../src/lib/scheduled-visitors.js";
 import { withSyncLease } from "../src/lib/sync-lease.js";
 import { classifyMessages } from "../src/lib/triage.server.js";
 
-test("incomplete classifier responses fail explicitly so omitted messages are retried", async () => {
-  const base44 = {
+function classifierReturning(results) {
+  return {
     asServiceRole: {
       integrations: {
         Core: {
-          InvokeLLM: async () => ({
-            results: [
-              {
-                id: "one",
-                summary: "A message",
-                importance: "normal",
-                needs_reply: false,
-                reason: "No action",
-                suggested_folder: "",
-              },
-            ],
-          }),
+          InvokeLLM: async () => ({ results }),
         },
       },
     },
   };
+}
+
+test("a classifier that omits one message still keeps the verdicts it returned", async () => {
+  const verdicts = await classifyMessages(
+    classifierReturning([
+      {
+        id: "one",
+        summary: "A message",
+        importance: "high",
+        needs_reply: true,
+        reason: "Waiting on a decision",
+        suggested_folder: " Finance ",
+      },
+    ]),
+    [{ id: "one" }, { id: "two" }],
+    ["Finance"]
+  );
+
+  assert.equal(verdicts.length, 1);
+  assert.equal(verdicts[0].id, "one");
+  // Whitespace from the model still resolves to the real folder name.
+  assert.equal(verdicts[0].suggested_folder, "Finance");
+  assert.equal(verdicts[0].classified, true);
+});
+
+test("a classifier reply that matches no message is reported as unusable", async () => {
   await assert.rejects(
     classifyMessages(
-      base44,
-      [{ id: "one" }, { id: "two" }],
+      classifierReturning([
+        {
+          id: "some-other-id",
+          summary: "A message",
+          importance: "normal",
+          needs_reply: false,
+          reason: "No action",
+          suggested_folder: "",
+        },
+      ]),
+      [{ id: "one" }],
       ["Finance"]
     ),
-    /missed 1 message; they will be retried/
+    /no usable results/
   );
 });
 

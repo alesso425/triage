@@ -56,6 +56,11 @@ import {
 import { clearConnection } from "@/lib/oauth-tokens.server";
 import { assertPublicImapHost, normalizeImapConnectionTarget } from "@/lib/imap-target";
 import { orderRulesForPrecedence, rulesForSource } from "@/lib/mailbox-rules";
+import {
+  failedMoveBacklogQuery,
+  recordsWithFailedMoves,
+  unclassifiedBacklogQuery,
+} from "@/lib/automation-backlog";
 import { classifyMessages } from "@/lib/triage.server";
 import { executeMailboxActions } from "@/lib/automation-actions";
 import { deleteImapMailbox, deleteMailboxRecords } from "@/lib/mailbox-lifecycle";
@@ -854,16 +859,16 @@ export async function applyAutomation(base44, entry, sourceFolders, messages, ca
 
 async function applyUnclassifiedBacklog(base44, entry, sourceFolders) {
   let page = await base44.asServiceRole.entities.MailMessage.filter(
-    { source: entry.source, folder: "Inbox", classified: { $ne: true } },
+    unclassifiedBacklogQuery(entry.source),
     { sort: "received_at", limit: 40 }
   );
   let messages = pageItems(page);
   if (!messages.length) {
     page = await base44.asServiceRole.entities.MailMessage.filter(
-      { source: entry.source, folder: "Inbox", automation_error: { $ne: "" } },
-      { sort: "received_at", limit: 40 }
+      failedMoveBacklogQuery(entry.source),
+      { sort: "-received_at", limit: 40 }
     );
-    messages = pageItems(page);
+    messages = recordsWithFailedMoves(pageItems(page)).slice(0, 40);
   }
   if (!messages.length) return { classified: 0, filed: 0, failedMoves: [] };
 

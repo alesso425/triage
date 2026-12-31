@@ -70,11 +70,29 @@ function dominantFolder(messages, folders) {
   return folders.find((folder) => folder.name.toLowerCase() === name.toLowerCase())?.name || null;
 }
 
+// The grouping key is the subject's words with filler and reference numbers
+// removed, which can read in a different order from the real subject ("Budget
+// for Q4" becomes "budget q4"). A rule matches on the phrase it is given, so a
+// key that appears nowhere in the actual subject would never fire: fall back to
+// the word every grouped message does share.
+function subjectMatchValue(messages, key) {
+  const subjects = messages.map((message) =>
+    String(message.subject || "").toLowerCase().replace(/\s+/g, " ")
+  );
+  if (subjects.some((subject) => subject.includes(key.toLowerCase()))) return key;
+
+  const words = key.split(" ").filter(Boolean);
+  const best = words
+    .map((word) => [word, subjects.filter((subject) => subject.includes(word)).length])
+    .sort((left, right) => right[1] - left[1] || right[0].length - left[0].length)[0];
+  return best && best[1] ? best[0] : key;
+}
+
 function createSuggestion({ source, kind, key, messages, rules, folders, now }) {
   const latest = Math.max(...messages.map((message) => Date.parse(message.received_at)));
   const ageDays = Math.max(0, Math.floor((now - latest) / DAY_MS));
   const displayName = kind === "sender" ? senderName(messages[0], key) : titleCase(key);
-  const matchValue = key;
+  const matchValue = kind === "subject" ? subjectMatchValue(messages, key) : key;
   if (!matchValue || matchValue.length > 80 || existingRuleMatches(rules, matchValue)) return null;
 
   const targetFolder = dominantFolder(messages, folders);

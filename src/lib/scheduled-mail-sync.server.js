@@ -9,16 +9,18 @@ function pageItems(page) {
 async function completeSetups(base44) {
   const setups = [];
   const pageSize = 500;
-  for (let skip = 0; ; skip += pageSize) {
+  let cursor;
+  for (;;) {
+    // A cursor carries on from the last record read, so the walk doesn't count
+    // past every earlier setup again and a setup saved mid-walk isn't skipped.
     const page = await base44.asServiceRole.entities.TriageSetup.filter(
       { setup_complete: true },
-      "-created_date",
-      pageSize,
-      skip
+      { sort: "-created_date", limit: pageSize, ...(cursor ? { cursor } : {}) }
     );
     const items = pageItems(page);
     setups.push(...items);
-    if (items.length < pageSize) return setups;
+    if (!page?.has_more || !page?.next_cursor) return setups;
+    cursor = page.next_cursor;
   }
 }
 

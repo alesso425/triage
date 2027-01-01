@@ -7,6 +7,7 @@ import {
   applyAutomation,
   getFocus,
   loadFolders,
+  loadSetup,
   providerCache,
   refreshSourceFolders,
   runSync,
@@ -16,13 +17,36 @@ import {
 import { consumeUsage } from "@/lib/rate-limit.server";
 import { visitorClient } from "@/lib/visitor.server";
 
-export const syncInbox = async ({ context }) => {
+// Opening Today syncs, so moving between pages could start several full syncs a
+// minute. Those writes are what a visitor's request allowance ran out on, so a
+// page-load sync is skipped when the same mailbox synced moments ago. Pressing
+// Sync now still syncs immediately.
+const AUTOMATIC_SYNC_COOLDOWN_MS = 60 * 1000;
+
+export const syncInbox = async ({ data, context }) => {
+    const base44 = visitorClient(context.getBase44());
+    if (data?.automatic) {
+      const setup = await loadSetup(base44);
+      const lastSync = setup?.last_sync_at ? Date.parse(setup.last_sync_at) : NaN;
+      if (Number.isFinite(lastSync) && Date.now() - lastSync < AUTOMATIC_SYNC_COOLDOWN_MS) {
+        return {
+          connected: true,
+          skipped: "recently_synced",
+          last_sync_at: setup.last_sync_at,
+          imported: 0,
+          classified: 0,
+          filed: 0,
+          sources: [],
+          errors: [],
+        };
+      }
+    }
     // A sync reads the mailbox and can run AI classification, so it counts
     // against the visitor's budget before any of that work starts.
     await consumeUsage(context.getBase44(), context.visitorId, "mail_sync");
     const requestUrl = new URL(getRequest().url);
     return runSync(
-      visitorClient(context.getBase44()),
+      base44,
       `https://${requestUrl.host}`,
       undefined,
       requestUrl.origin

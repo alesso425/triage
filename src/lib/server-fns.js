@@ -160,6 +160,7 @@ export const getInboxView = createServerFn({ method: "GET" })
       pageSize: z.number().int().optional(),
       segment: z.enum(["all", "reply", "important", "unsorted"]).optional(),
       quickFilter: z.enum(["all", "unread", "past_week", "past_month"]).optional(),
+      skipCounts: z.boolean().optional(),
     })
   )
   .handler((...args) => inboxHandlers.getInboxView(...args));

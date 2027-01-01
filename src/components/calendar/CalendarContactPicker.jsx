@@ -28,9 +28,19 @@ export default function CalendarContactPicker({ provider, connectionStatus, cand
       return problem.connectionStatus;
     }
     if (Number(problem?.status) === 401) return "reconnect_required";
+    // A refused contact read means the calendar connection does not carry the
+    // contacts permission, which the reconnect link below can fix.
+    if (Number(problem?.status) === 403 || /\(403\)/.test(problem?.message || "")) {
+      return "permissions_required";
+    }
     if (Number(problem?.status) === 429 || Number(problem?.status) >= 500) return "temporarily_unavailable";
     return "";
   };
+
+  const contactErrorMessage = (problem, fallback = "Couldn’t load calendar contacts.") =>
+    statusFromProblem(problem) === "permissions_required"
+      ? "Your calendar connection doesn’t include contacts. Update the permissions to browse invitees."
+      : problem?.message || fallback;
 
   useEffect(() => {
     let active = true;
@@ -48,8 +58,8 @@ export default function CalendarContactPicker({ provider, connectionStatus, cand
       })
       .catch((problem) => {
         if (active) {
-          setError(problem?.message || "Couldn’t load calendar contacts.");
           setRequestStatus(statusFromProblem(problem));
+          setError(contactErrorMessage(problem));
         }
       })
       .finally(() => { if (active) setLoading(false); });
@@ -90,8 +100,8 @@ export default function CalendarContactPicker({ provider, connectionStatus, cand
       setCreateEmail("");
       setCreateName("");
     } catch (problem) {
-      setCreateError(problem?.message || "Couldn’t create this contact.");
       setRequestStatus(statusFromProblem(problem));
+      setCreateError(contactErrorMessage(problem, "Couldn’t create this contact."));
     } finally {
       setCreating(false);
     }

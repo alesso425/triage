@@ -211,8 +211,16 @@ function InboxPage() {
     return () => clearTimeout(timer);
   }, [query]);
 
+  // The totals and the folder list only change with the mailbox or the filter,
+  // so a page step (and every search keystroke) asks for the rows alone and
+  // keeps the numbers already on screen. Re-reading all of them on each of
+  // those requests is what pushed one session past the entity read allowance.
+  const countsKey = useRef("");
   useEffect(() => {
     let active = true;
+    const filterKey = `${requestedSource || ""}|${segment}|${quickFilter}|${pageSize}|${searchTerm}`;
+    const skipCounts = Boolean(searchTerm) || countsKey.current === filterKey;
+    countsKey.current = filterKey;
     setLoading(true);
     getInboxView({
       data: {
@@ -223,11 +231,19 @@ function InboxPage() {
         segment,
         quickFilter,
         query: searchTerm || undefined,
+        skipCounts,
       },
     })
       .then((result) => {
         if (!active) return;
-        setView(result);
+        setView((previous) => ({
+          ...result,
+          counts: result.counts ?? previous.counts,
+          folders: result.folders ?? previous.folders,
+          filed: result.filed ?? previous.filed,
+          total: result.total ?? previous.total,
+          pageCount: result.pageCount ?? previous.pageCount,
+        }));
         setActionError(result.mailbox?.error || "");
         // The server clamps a page that no longer exists, so follow it.
         if (result.page !== page) setPage(result.page);

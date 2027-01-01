@@ -707,20 +707,38 @@ export const getInboxView = async ({ data, context }) => {
       }
     }
 
-    const [counts, filed] = await Promise.all([
-      Promise.all(
-        Object.values(BUCKETS).map((clause) =>
-          base44.asServiceRole.entities.MailMessage.count({ $and: [...base, clause] })
-        )
-      ),
-      base44.asServiceRole.entities.MailMessage.count({ source: selectedSource, folder: { $ne: "Inbox" } }),
-    ]);
+    // Paging and typing in search leave the totals alone, so the caller can ask
+    // for the rows only and keep the numbers already on screen. That saves four
+    // reads per request on the busiest path and keeps one session under the
+    // entity read allowance.
+    const skipCounts = Boolean(data?.skipCounts);
+    const [counts, filed] = skipCounts
+      ? [null, null]
+      : await Promise.all([
+          Promise.all(
+            Object.values(BUCKETS).map((clause) =>
+              base44.asServiceRole.entities.MailMessage.count({ $and: [...base, clause] })
+            )
+          ),
+          base44.asServiceRole.entities.MailMessage.count({
+            source: selectedSource,
+            folder: { $ne: "Inbox" },
+          }),
+        ]);
 
-    const byBucket = { reply: counts[0], important: counts[1], unsorted: counts[2] };
-    const total =
-      segment === "all" ? counts[0] + counts[1] + counts[2] : byBucket[segment];
-    const pageCount = Math.max(1, Math.ceil(total / pageSize));
-    const page = Math.min(Math.max(data?.page || focusPage, 1), pageCount);
+    const byBucket = counts
+      ? { reply: counts[0], important: counts[1], unsorted: counts[2] }
+      : null;
+    const total = byBucket
+      ? segment === "all"
+        ? counts[0] + counts[1] + counts[2]
+        : byBucket[segment]
+      : null;
+    const pageCount = total === null ? null : Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(
+      Math.max(data?.page || focusPage, 1),
+      pageCount ?? Number.MAX_SAFE_INTEGER
+    );
 
     const where =
       segment === "all" ? { $and: base } : { $and: [...base, BUCKETS[segment]] };
@@ -730,6 +748,12 @@ export const getInboxView = async ({ data, context }) => {
       pageSize,
       (page - 1) * pageSize
     );
+
+    const folders = skipCounts
+      ? null
+      : (await loadFolders(base44))
+          .filter((folder) => (folder.source || "outlook") === selectedSource)
+          .map((folder) => ({ name: folder.name, tint: folder.tint || "#8A8A85" }));
 
     return {
       items: rows.map((mail) => ({ ...mail, bucket: bucketFor(mail) })),
@@ -749,10 +773,6 @@ export const getInboxView = async ({ data, context }) => {
         lastSyncAt: setup?.last_sync_at || "",
         error: setup?.last_sync_error || "",
       },
-      folders: (
-        await loadFolders(base44)
-      )
-        .filter((folder) => (folder.source || "outlook") === selectedSource)
-        .map((folder) => ({ name: folder.name, tint: folder.tint || "#8A8A85" })),
+      folders,
     };
   };

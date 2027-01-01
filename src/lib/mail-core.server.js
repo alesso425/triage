@@ -841,8 +841,22 @@ export async function applyAutomation(base44, entry, sourceFolders, messages, ca
     ...failedMoves.map((failure) => ({ id: failure.id, automation_error: failure.error })),
     ...clearErrorIds.map((id) => ({ id, automation_error: "" })),
   ];
-  if (messageUpdates.length) await base44.asServiceRole.entities.MailMessage.bulkUpdate(messageUpdates);
-  if (idUpdates.length) await base44.asServiceRole.entities.MailMessage.bulkUpdate(idUpdates);
+  // One write per automation pass: a record's new provider id rides along with
+  // its folder change instead of a second batch. Several separate writes per
+  // pass is what a visitor's request allowance ran out on during a sync.
+  const externalIdById = new Map(idUpdates.map((update) => [update.id, update.external_id]));
+  const updatedIds = new Set(messageUpdates.map((update) => update.id));
+  const mergedUpdates = messageUpdates.map((update) =>
+    externalIdById.has(update.id)
+      ? { ...update, external_id: externalIdById.get(update.id) }
+      : update
+  );
+  for (const update of idUpdates) {
+    if (!updatedIds.has(update.id)) mergedUpdates.push(update);
+  }
+  if (mergedUpdates.length) {
+    await base44.asServiceRole.entities.MailMessage.bulkUpdate(mergedUpdates);
+  }
 
   const ruleUpdates = [...tally].map(([id, increment]) => {
     const rule = rules.find((candidate) => candidate.id === id);

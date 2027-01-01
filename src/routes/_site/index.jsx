@@ -60,7 +60,7 @@ function TodayPage() {
 
   // One retry: a preview reload or a brief provider hiccup shouldn't leave the
   // page looking as though the mailbox were disconnected.
-  const load = useCallback(async (refreshInbox = false) => {
+  const load = useCallback(async (refreshInbox = false, automatic = false) => {
     if (refreshInbox) setSyncing(true);
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
@@ -72,7 +72,7 @@ function TodayPage() {
         }
         if (refreshInbox && data.connected) {
           try {
-            const result = await syncInbox();
+            const result = await syncInbox({ data: { automatic } });
             if (result.errors?.length) {
               setSyncError(
                 result.errors
@@ -114,7 +114,7 @@ function TodayPage() {
   }, [navigate]);
 
   useEffect(() => {
-    load(true);
+    load(true, true);
   }, [load]);
 
   // Acting on a message updates Today in place: re-reading the whole dashboard

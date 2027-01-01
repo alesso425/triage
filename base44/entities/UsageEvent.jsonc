@@ -12,13 +12,15 @@
         "calendar_extraction",
         "mail_send",
         "imap_connect",
-        "mail_sync"
+        "mail_sync",
+        "unsubscribe"
       ],
       "enumColors": [
         "blue",
         "green",
         "yellow",
-        "purple"
+        "purple",
+        "red"
       ],
       "description": "The limited action that was performed."
     }

@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 export default function StatBanner({ stats }) {
   const items = [
     { label: "Need reply", value: stats.replies, search: { segment: "reply", quickFilter: "all" } },
-    { label: "Important", value: stats.tracked, to: "/", hash: "tracked" },
+    { label: "Important", value: stats.important ?? stats.tracked, to: "/", hash: "important" },
     { label: "Unread", value: stats.unread, search: { segment: "all", quickFilter: "unread" } },
     { label: "Unsorted", value: stats.unsorted, search: { segment: "unsorted", quickFilter: "all" } },
   ];

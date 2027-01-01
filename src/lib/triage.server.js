@@ -33,7 +33,7 @@ function buildPrompt(messages, folders) {
 
 For every message below decide:
 - summary: one short factual sentence (max 18 words) saying what the message is about.
-- importance: "high" if it affects money, contracts, a deadline, a client, a decision or a person waiting on them; "normal" for ordinary work mail; "low" for newsletters, receipts, marketing, notifications.
+- importance: "high" if it affects money (invoices, receipts, statements, payments, refunds, orders), a contract, a deadline, a client, a decision, or a person waiting on them; "normal" for ordinary work mail; "low" for newsletters, marketing and automated notifications.
 - needs_reply: true only if a human is genuinely waiting on a direct answer or decision from the recipient. Newsletters, receipts, FYI notes and automated notifications are false.
 - reason: max 8 words explaining the flag (e.g. "Direct question, deadline Friday", "Receipt, no action").
 - suggested_folder: see the rules below.

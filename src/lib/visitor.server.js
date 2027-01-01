@@ -15,6 +15,7 @@ const SCOPED = new Set([
   "TriageSetup",
   "PushSubscription",
   "MailWebhookSubscription",
+  "UnsubscribeSuggestion",
 ]);
 
 

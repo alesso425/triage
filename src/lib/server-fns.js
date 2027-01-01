@@ -5,6 +5,7 @@ import * as mailboxHandlers from "@/lib/server-fns.mailbox.server";
 import * as syncHandlers from "@/lib/server-fns.sync.server";
 import * as rulesHandlers from "@/lib/server-fns.rules.server";
 import * as notificationHandlers from "@/lib/server-fns.notifications.server";
+import * as unsubscribeHandlers from "@/lib/server-fns.unsubscribe.server";
 import * as calendarHandlers from "@/lib/server-fns.calendar.server";
 import * as calendarEventExtractionHandlers from "@/lib/calendar-event-extraction.server";
 import { isAllowedPushEndpoint } from "@/lib/web-push.server";
@@ -319,6 +320,14 @@ export const dismissRuleSuggestion = createServerFn({ method: "POST" })
 export const acceptRuleSuggestion = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.string().min(1).max(200) }))
   .handler((...args) => rulesHandlers.acceptRuleSuggestion(...args));
+
+export const unsubscribeSender = createServerFn({ method: "POST" })
+  .validator(z.object({ id: z.string().min(1) }))
+  .handler((...args) => unsubscribeHandlers.unsubscribeSender(...args));
+
+export const dismissUnsubscribeSuggestion = createServerFn({ method: "POST" })
+  .validator(z.object({ id: z.string().min(1) }))
+  .handler((...args) => unsubscribeHandlers.dismissUnsubscribeSuggestion(...args));
 
 export const installNativeRule = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.string() }))

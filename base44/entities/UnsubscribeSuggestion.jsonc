@@ -1,0 +1,77 @@
+{
+  "name": "UnsubscribeSuggestion",
+  "type": "object",
+  "properties": {
+    "visitor_id": {
+      "type": "string",
+      "description": "The browser visitor whose mailbox this suggestion belongs to."
+    },
+    "source": {
+      "type": "string",
+      "description": "Mailbox key: gmail, outlook, or imap:<MailAccount id>."
+    },
+    "sender_email": {
+      "type": "string",
+      "description": "The bulk sender this suggestion is about."
+    },
+    "sender_name": {
+      "type": "string"
+    },
+    "message_count": {
+      "type": "number",
+      "default": 0,
+      "description": "How many messages from this sender were seen in the review window."
+    },
+    "sample_subject": {
+      "type": "string"
+    },
+    "reason": {
+      "type": "string",
+      "description": "Why Triage thinks this sender is worth unsubscribing from."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "suggested",
+        "unsubscribed",
+        "requested",
+        "dismissed"
+      ],
+      "enumColors": [
+        "blue",
+        "green",
+        "yellow",
+        "gray"
+      ],
+      "default": "suggested",
+      "description": "suggested = still shown; unsubscribed = the sender confirmed the opt-out; requested = an opt-out email was sent; dismissed = the visitor said not now."
+    }
+  },
+  "required": [
+    "source",
+    "sender_email",
+    "status"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "collaborator_role": "editor"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "collaborator_role": "editor"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "collaborator_role": "editor"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "collaborator_role": "editor"
+      }
+    }
+  }
+}

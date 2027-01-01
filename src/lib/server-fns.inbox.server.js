@@ -25,7 +25,12 @@ import {
 } from "@/lib/reply.server";
 import { restoreMailboxMessage } from "@/lib/mailbox-restore";
 import { getRuleSuggestions } from "@/lib/rule-suggestions.server";
+import { getUnsubscribeSuggestions } from "@/lib/unsubscribe.server";
 import { visitorClient } from "@/lib/visitor.server";
+
+// Today looks a week back: important mail keeps mattering after it is filed.
+const IMPORTANT_WINDOW_DAYS = 7;
+const IMPORTANT_LIMIT = 8;
 
 export const getMailboxes = async ({ context }) => {
     const base44 = visitorClient(context.getBase44());
@@ -56,6 +61,16 @@ export const getDashboard = async ({ context }) => {
     const { focused, sources, setup } = await getFocus(base44);
     const mailbox = sources.find((entry) => entry.source === focused);
     const linked = Boolean(mailbox);
+    const importantSince = new Date(
+      Date.now() - IMPORTANT_WINDOW_DAYS * 24 * 60 * 60 * 1000
+    ).toISOString();
+    // Importance is read across every folder, so a message Triage already sorted
+    // still shows up here instead of only the ones still sitting in the inbox.
+    const importantWhere = {
+      source: focused,
+      importance: "high",
+      received_at: { $gte: importantSince },
+    };
 
     const [
       replyPage,
@@ -67,6 +82,8 @@ export const getDashboard = async ({ context }) => {
       draftCount,
       folders,
       counts,
+      importantPage,
+      importantCount,
     ] =
       await Promise.all([
         base44.asServiceRole.entities.MailMessage.filter(
@@ -103,6 +120,11 @@ export const getDashboard = async ({ context }) => {
         base44.asServiceRole.entities.MailDraft.count({ source: focused }),
         loadFolders(base44),
         folderCounts(base44, focused),
+        base44.asServiceRole.entities.MailMessage.filter(importantWhere, {
+          sort: "-received_at",
+          limit: IMPORTANT_LIMIT,
+        }),
+        base44.asServiceRole.entities.MailMessage.count(importantWhere),
       ]);
 
     // The grouped read already carries every folder's total, so the overall
@@ -134,6 +156,13 @@ export const getDashboard = async ({ context }) => {
     const missingAccounts =
       linked && mailboxFolders.length === 0 ? [mailbox?.label || "This mailbox"] : [];
 
+    const [suggestions, unsubscribe] = linked
+      ? await Promise.all([
+          getRuleSuggestions(base44, focused, setup, mailboxFolders),
+          getUnsubscribeSuggestions(base44, focused, setup),
+        ])
+      : [[], []];
+
     return {
       connected: linked,
       mailbox: {
@@ -146,9 +175,10 @@ export const getDashboard = async ({ context }) => {
       setupComplete,
       replies: replyPage.items ?? [],
       tracked: trackedPage.items ?? [],
-      suggestions: linked
-        ? await getRuleSuggestions(base44, focused, setup, mailboxFolders)
-        : [],
+      important: importantPage.items ?? [],
+      importantTotal: importantCount,
+      suggestions,
+      unsubscribe,
       nativeRulesSupported: Boolean(mailbox && mailbox.provider !== "imap"),
       folders: folderList,
       folderOptions,
@@ -160,6 +190,7 @@ export const getDashboard = async ({ context }) => {
       stats: {
         replies: replyCount,
         tracked: trackedCount,
+        important: importantCount,
         unread: unreadCount,
         unsorted: unsortedCount,
         drafts: draftCount,

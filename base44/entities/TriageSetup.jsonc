@@ -100,6 +100,11 @@
         "type": "string"
       },
       "description": "Suggestion IDs dismissed by this visitor."
+    },
+    "unsubscribe_checked_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When Triage last looked for unsubscribe candidates, so it isn't re-run on every visit."
     }
   },
   "required": [

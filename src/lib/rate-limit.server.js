@@ -8,6 +8,7 @@ export const USAGE_LIMITS = {
   mail_send: { perVisitor: 40, perApp: 1200 },
   imap_connect: { perVisitor: 10, perApp: 200 },
   mail_sync: { perVisitor: 120, perApp: 2000 },
+  unsubscribe: { perVisitor: 20, perApp: 400 },
 };
 
 const STORED_PREFIX = "user:anonymous:";

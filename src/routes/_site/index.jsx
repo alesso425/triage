@@ -3,6 +3,8 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { FileText, Inbox, Loader2, Plus, RefreshCw } from "lucide-react";
 import StatBanner from "@/components/dashboard/StatBanner";
+import ImportantWeek from "@/components/dashboard/ImportantWeek";
+import UnsubscribeSuggestions from "@/components/dashboard/UnsubscribeSuggestions";
 import ReplyQueue from "@/components/dashboard/ReplyQueue";
 import TrackedList from "@/components/dashboard/TrackedList";
 import FolderGlance from "@/components/dashboard/FolderGlance";
@@ -27,11 +29,14 @@ const EMPTY = {
   mailbox: { label: "Gmail", email: "" },
   replies: [],
   tracked: [],
+  important: [],
+  importantTotal: 0,
+  unsubscribe: [],
   folders: [],
   folderOptions: [],
   suggestions: [],
   nativeRulesSupported: true,
-  stats: { replies: 0, tracked: 0, unread: 0, unsorted: 0, drafts: 0, filed: 0, total: 0 },
+  stats: { replies: 0, tracked: 0, important: 0, unread: 0, unsorted: 0, drafts: 0, filed: 0, total: 0 },
   sync: { lastSyncAt: "", error: "", timezone: "America/New_York" },
 };
 
@@ -123,10 +128,19 @@ function TodayPage() {
       if (inTracked) stats.tracked = Math.max(0, (stats.tracked || 0) - 1);
       if (filed) stats.filed = (stats.filed || 0) + 1;
       if (deleted) stats.total = Math.max(0, (stats.total || 0) - 1);
+      // Filing keeps a message in the week's important list; only a delete takes
+      // it out, because the message itself is gone.
+      const wasImportant = (prev.important ?? []).some((item) => item.id === mail.id);
+      if (deleted && wasImportant) {
+        stats.important = Math.max(0, (stats.important || 0) - 1);
+      }
       return {
         ...prev,
         replies: (prev.replies ?? []).filter((item) => item.id !== mail.id),
         tracked: (prev.tracked ?? []).filter((item) => item.id !== mail.id),
+        important: deleted
+          ? (prev.important ?? []).filter((item) => item.id !== mail.id)
+          : prev.important,
         stats,
       };
     });
@@ -137,6 +151,12 @@ function TodayPage() {
     try {
       await fileMessage({ data: { id: mail.id, folder } });
       dropMail(mail, { filed: true });
+      setState((prev) => ({
+        ...prev,
+        important: (prev.important ?? []).map((item) =>
+          item.id === mail.id ? { ...item, folder, needs_reply: false } : item
+        ),
+      }));
       setOpenId(null);
     } catch (problem) {
       setActionError(problem?.message || "Couldn’t move this email.");
@@ -157,6 +177,9 @@ function TodayPage() {
         return {
           ...prev,
           replies: (prev.replies ?? []).filter((item) => item.id !== mail.id),
+          important: (prev.important ?? []).map((item) =>
+            item.id === mail.id ? { ...item, needs_reply: false } : item
+          ),
           tracked: becomesTracked
             ? [
                 { ...mail, needs_reply: false },
@@ -227,6 +250,7 @@ function TodayPage() {
           ...prev,
           replies: patch(prev.replies),
           tracked: patch(prev.tracked),
+          important: patch(prev.important),
           stats: {
             ...prev.stats,
             unread: Math.max(0, (prev.stats.unread || 0) + (nextRead ? -1 : 1)),
@@ -266,6 +290,9 @@ function TodayPage() {
   const {
     replies,
     tracked,
+    important,
+    importantTotal,
+    unsubscribe,
     folders,
     folderOptions,
     suggestions,
@@ -347,33 +374,41 @@ function TodayPage() {
         </div>
       ) : null}
 
-      {connected ? <StatBanner stats={stats} /> : null}
-
       {connected ? (
-        <>
-          <div className="mt-4 flex flex-wrap gap-2">
+        <div className="mt-6 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              navigate({ to: "/inbox", search: { segment: "all", quickFilter: "all" } })
+            }
+            className="inline-flex h-9 items-center gap-2 rounded-full border border-border/70 bg-card px-3 text-[11px] transition-colors hover:border-foreground/30"
+          >
+            <Inbox className="h-3.5 w-3.5" />
+            Open inbox
+          </button>
+          {stats.drafts > 0 ? (
             <button
               type="button"
-              onClick={() =>
-                navigate({ to: "/inbox", search: { segment: "all", quickFilter: "all" } })
-              }
+              onClick={() => setDraftsOpen(true)}
               className="inline-flex h-9 items-center gap-2 rounded-full border border-border/70 bg-card px-3 text-[11px] transition-colors hover:border-foreground/30"
             >
-              <Inbox className="h-3.5 w-3.5" />
-              Open inbox
+              <FileText className="h-3.5 w-3.5" />
+              Continue draft{stats.drafts === 1 ? "" : "s"} · {stats.drafts}
             </button>
-            {stats.drafts > 0 ? (
-              <button
-                type="button"
-                onClick={() => setDraftsOpen(true)}
-                className="inline-flex h-9 items-center gap-2 rounded-full border border-border/70 bg-card px-3 text-[11px] transition-colors hover:border-foreground/30"
-              >
-                <FileText className="h-3.5 w-3.5" />
-                Continue draft{stats.drafts === 1 ? "" : "s"} · {stats.drafts}
-              </button>
-            ) : null}
-          </div>
-        </>
+          ) : null}
+        </div>
+      ) : null}
+
+      {connected ? <StatBanner stats={stats} /> : null}
+
+      {connected && !loadError && !isEmpty ? (
+        <ImportantWeek
+          items={important}
+          total={importantTotal}
+          busyId={busyId}
+          onOpen={setDetailMail}
+          onReply={setReplyMail}
+        />
       ) : null}
 
       {loadError ? (
@@ -441,6 +476,10 @@ function TodayPage() {
           </div>
         </div>
       )}
+
+      {connected ? (
+        <UnsubscribeSuggestions items={unsubscribe} onChanged={load} />
+      ) : null}
 
       {connected ? (
         <RuleSuggestions

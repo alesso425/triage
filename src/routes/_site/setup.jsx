@@ -9,6 +9,7 @@ import PushNotificationsCard from "@/components/notifications/PushNotificationsC
 import FolderEmailAlerts from "@/components/notifications/FolderEmailAlerts";
 import CalendarProviderChoice from "@/components/setup/CalendarProviderChoice";
 import { completeSetup, getSetupState } from "@/lib/server-fns";
+import { forgetStartTarget } from "@/lib/start-target-cache";
 
 const CALENDAR_AUTH_ERRORS = [
   "provider",
@@ -86,6 +87,8 @@ function SetupPage() {
           })),
         },
       });
+      // Setup just changed, so the page frame's saved answer is no longer valid.
+      forgetStartTarget();
       if (configured) await reload();
       else navigate({ to: "/", replace: true });
     } catch (problem) {

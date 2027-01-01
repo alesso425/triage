@@ -111,6 +111,11 @@ export const getStartTarget = async ({ context }) => {
     const base44 = visitorClient(context.getBase44());
     const setup = await loadSetup(base44);
     if (!setup?.setup_complete) return { complete: false, connected: false };
+    // The saved setup already records which mailboxes were linked, so a linked
+    // one answers without reading the token and IMAP records as well.
+    if (setup.gmail_connected || setup.outlook_connected) {
+      return { complete: true, connected: true };
+    }
     return { complete: true, connected: await hasConnectedMailbox(base44) };
   };
 

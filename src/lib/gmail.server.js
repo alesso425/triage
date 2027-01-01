@@ -263,7 +263,11 @@ export function toGmailMessageRecord(message, accountEmail, labelNames) {
   const headers = message.payload?.headers ?? [];
   const sender = parseSender(headerValue(headers, "From"));
   const labels = message.labelIds ?? [];
-  const folderId = labels.find((id) => labelNames.has(id));
+  // Every inbox read asks Gmail for `in:inbox`, so a label the message already
+  // carries must not decide where Triage thinks it sits: a labelled message in
+  // the inbox would otherwise be recorded as already filed, disappear from the
+  // inbox list and never be sorted.
+  const folderId = labels.includes("INBOX") ? "" : labels.find((id) => labelNames.has(id));
 
   return {
     external_id: `gmail:${message.id}`,

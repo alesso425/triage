@@ -96,7 +96,10 @@ function TodayPage() {
         setState({ loading: false, ...data });
         if (refreshInbox) setSyncing(false);
         return;
-      } catch {
+      } catch (problem) {
+        // A refused read asks for a wait, so retrying straight away would only
+        // spend more of the same allowance.
+        if (/rate limit/i.test(problem?.message || "")) break;
         await new Promise((resolve) => setTimeout(resolve, 700));
       }
     }

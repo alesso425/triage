@@ -1,10 +1,13 @@
 import { connect } from "node:tls";
-import { normalizeImapConnectionTarget } from "./imap-target.js";
+import { normalizeImapConnectionTarget, resolvePublicAddress } from "./imap-target.js";
+import { stripCommandLine } from "./command-safety.js";
 
 const TIMEOUT_MS = 20000;
 
-function quote(value) {
-  return `"${String(value ?? "").replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+// A quoted value must not carry a line break: the server reads each CRLF as the
+// end of a command, so a folder or mailbox name could otherwise append one.
+export function quote(value) {
+  return `"${stripCommandLine(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 
 // A tiny buffered reader over the socket: IMAP is line based, but responses can
@@ -116,8 +119,12 @@ export function createClient(socket, io) {
 
 export async function withImap(config, run) {
   const target = normalizeImapConnectionTarget(config?.host, config?.port);
+  // Resolved and checked once, then dialled by address with SNI pinned to the
+  // hostname: a name that changes between the check and the connect can't
+  // reach a private network, and the certificate is still verified for the name.
+  const address = await resolvePublicAddress(target.host);
 
-  const socket = connect({ host: target.host, port: target.port, servername: target.host });
+  const socket = connect({ host: address, port: target.port, servername: target.host });
   try {
     socket.setTimeout?.(TIMEOUT_MS, () => {
       socket.destroy(new Error("The mail server took too long to answer."));

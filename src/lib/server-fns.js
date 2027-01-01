@@ -11,6 +11,7 @@ import { isAllowedPushEndpoint } from "@/lib/web-push.server";
 import { CALENDAR_PROVIDER_VALUES } from "@/lib/calendar-provider";
 import { calendarEventExtractionInput } from "@/lib/calendar-event-extraction";
 import { calendarEventAttendeesSchema } from "@/lib/calendar-validation";
+import { hasCommandBreak } from "@/lib/command-safety";
 
 export const getMailboxes = createServerFn({ method: "GET" })
   .handler((...args) => inboxHandlers.getMailboxes(...args));
@@ -172,8 +173,18 @@ export const checkMailbox = createServerFn({ method: "POST" })
 
 export const getOAuthSetup = createServerFn({ method: "GET" }).handler((...args) => mailboxHandlers.getOAuthSetup(...args));
 
+// A folder name is written into IMAP/SMTP command lines, so a line break in it
+// is refused up front rather than silently stripped later.
+const folderName = (max) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(max)
+    .refine((value) => !hasCommandBreak(value), "Folder names can’t contain line breaks.");
+
 export const renameFolder = createServerFn({ method: "POST" })
-  .validator(z.object({ id: z.string(), name: z.string().min(1).max(40) }))
+  .validator(z.object({ id: z.string(), name: folderName(40) }))
   .handler((...args) => mailboxHandlers.renameFolder(...args));
 
 export const getStartTarget = createServerFn({ method: "GET" })
@@ -251,7 +262,7 @@ export const completeSetup = createServerFn({ method: "POST" })
           z.object({
             source: z.string().min(1).max(60),
             existing: z.array(z.string()).max(80),
-            newFolders: z.array(z.string().min(1).max(40)).max(30),
+            newFolders: z.array(folderName(40)).max(30),
           })
         )
         .max(5),
@@ -296,7 +307,7 @@ export const saveRule = createServerFn({ method: "POST" })
   .validator(
     z.object({
     match_value: z.string().trim().min(2).max(80),
-    target_folder: z.string().trim().min(1).max(60),
+    target_folder: folderName(60),
     })
   )
   .handler((...args) => rulesHandlers.saveRule(...args));

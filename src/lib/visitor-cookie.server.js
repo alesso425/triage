@@ -14,6 +14,8 @@ export async function setVisitorIdCookie(visitorId, base44) {
     throw new Error("A valid visitor identity is required.");
   }
   const secret = await loadVisitorSecret(base44);
-  const value = secret ? await signVisitorToken(visitorId, secret) : visitorId;
-  setCookie(VISITOR_COOKIE, value, VISITOR_COOKIE_OPTIONS);
+  // An unsigned cookie would never be accepted again, so recovery fails loudly
+  // here instead of handing back a workspace the next request can't verify.
+  if (!secret) throw new Error("The workspace key is unavailable right now.");
+  setCookie(VISITOR_COOKIE, await signVisitorToken(visitorId, secret), VISITOR_COOKIE_OPTIONS);
 }

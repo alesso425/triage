@@ -65,20 +65,28 @@ async function resolveAddresses(host) {
 }
 
 // A public-looking hostname can still resolve to the app's own network, so the
-// address behind it is checked before any connection is attempted.
-export async function assertPublicImapHost(host) {
+// address behind it is checked before any connection is attempted. The address
+// this returns is the one the socket must open, so the name cannot be pointed
+// somewhere else between the check and the connection (DNS rebinding).
+export async function resolvePublicAddress(host) {
   let addresses;
   try {
     addresses = await resolveAddresses(host);
   } catch {
-    throw new Error("Couldn’t look up that IMAP server. Check the hostname and try again.");
+    throw new Error("Couldn’t look up that mail server. Check the hostname and try again.");
   }
   if (!addresses.length) {
-    throw new Error("That IMAP server has no public address. Check the hostname and try again.");
+    throw new Error("That mail server has no public address. Check the hostname and try again.");
   }
-  if (addresses.some((address) => !isPublicIpAddress(address))) {
-    throw new Error("That IMAP server points to a private address, which Triage can’t connect to.");
+  const address = addresses.find((candidate) => isPublicIpAddress(candidate));
+  if (!address) {
+    throw new Error("That mail server points to a private address, which Triage can’t connect to.");
   }
+  return address;
+}
+
+export async function assertPublicImapHost(host) {
+  await resolvePublicAddress(host);
 }
 
 export function normalizeImapConnectionTarget(hostValue, portValue) {

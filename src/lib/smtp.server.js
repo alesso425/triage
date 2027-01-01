@@ -1,5 +1,7 @@
 import { connect } from "node:tls";
 import { createReader } from "@/lib/imap.server";
+import { resolvePublicAddress } from "@/lib/imap-target";
+import { stripCommandLine } from "@/lib/command-safety";
 
 const TIMEOUT_MS = 25000;
 
@@ -30,7 +32,10 @@ export async function sendSmtpMessage(config, envelope) {
   if (!config?.host) throw new Error("This mailbox has no mail server configured.");
 
   const host = smtpHost(config.host);
-  const socket = connect({ host, port: 465, servername: host });
+  // Same guard as IMAP: the address is checked once and then dialled directly,
+  // with SNI pinned to the hostname, so the name can't be repointed later.
+  const address = await resolvePublicAddress(host);
+  const socket = connect({ host: address, port: 465, servername: host });
   try {
     socket.setTimeout?.(TIMEOUT_MS, () => {
       socket.destroy(new Error("The mail server took too long to answer."));
@@ -67,11 +72,12 @@ export async function sendSmtpMessage(config, envelope) {
       expectCode(await readResponse(io), [235]);
     }
 
-    socket.write(`MAIL FROM:<${envelope.from}>\r\n`);
+    // An address with a line break would append its own SMTP command.
+    socket.write(`MAIL FROM:<${stripCommandLine(envelope.from)}>\r\n`);
     expectCode(await readResponse(io), [250]);
 
     for (const recipient of envelope.recipients) {
-      socket.write(`RCPT TO:<${recipient}>\r\n`);
+      socket.write(`RCPT TO:<${stripCommandLine(recipient)}>\r\n`);
       expectCode(await readResponse(io), [250, 251]);
     }
 

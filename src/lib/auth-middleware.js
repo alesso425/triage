@@ -6,11 +6,7 @@ import {
   setCookie,
   setResponseStatus,
 } from "@tanstack/react-start/server";
-import {
-  VISITOR_COOKIE,
-  VISITOR_COOKIE_OPTIONS,
-  VISITOR_UUID_PATTERN,
-} from "@/lib/visitor-cookie";
+import { VISITOR_COOKIE, VISITOR_COOKIE_OPTIONS } from "@/lib/visitor-cookie";
 import { loadVisitorSecret } from "@/lib/visitor-token.server";
 import { signVisitorToken, verifyVisitorToken } from "@/lib/visitor-token";
 
@@ -31,20 +27,19 @@ async function getVisitorId(getBase44) {
   const secret = await loadVisitorSecret(getBase44());
   const existing = getCookie(VISITOR_COOKIE);
 
-  if (secret) {
-    const verified = existing ? await verifyVisitorToken(existing, secret) : null;
-    if (verified) return verified;
-
-    const visitorId = crypto.randomUUID();
-    setCookie(VISITOR_COOKIE, await signVisitorToken(visitorId, secret), VISITOR_COOKIE_OPTIONS);
-    return visitorId;
+  if (!secret) {
+    // Without the signing key no cookie can be verified, so an unsigned value is
+    // never trusted as somebody's workspace. This request gets a throwaway
+    // identity and the browser's cookie is left untouched, so the visitor lands
+    // back in their own workspace once the key store answers again.
+    return crypto.randomUUID();
   }
 
-  // If the signing key can't be stored, keep the old unsigned identity so mail
-  // still works rather than handing out a new workspace on every request.
-  if (existing && VISITOR_UUID_PATTERN.test(existing)) return existing;
+  const verified = existing ? await verifyVisitorToken(existing, secret) : null;
+  if (verified) return verified;
+
   const visitorId = crypto.randomUUID();
-  setCookie(VISITOR_COOKIE, visitorId, VISITOR_COOKIE_OPTIONS);
+  setCookie(VISITOR_COOKIE, await signVisitorToken(visitorId, secret), VISITOR_COOKIE_OPTIONS);
   return visitorId;
 }
 

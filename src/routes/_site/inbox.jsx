@@ -29,6 +29,8 @@ import ComposeDialog from "@/components/inbox/ComposeDialog";
 import DraftsDialog from "@/components/inbox/DraftsDialog";
 import InboxRow from "@/components/inbox/InboxRow";
 import InboxPagination, { PAGE_SIZES } from "@/components/inbox/InboxPagination";
+import ListLayoutToggle from "@/components/layout/ListLayoutToggle";
+import useListLayout from "@/hooks/use-list-layout";
 import MessageDialog from "@/components/inbox/MessageDialog";
 import MoveToFolderMenu from "@/components/inbox/MoveToFolderMenu";
 import ReplyDialog from "@/components/inbox/ReplyDialog";
@@ -191,6 +193,7 @@ function InboxPage() {
   const [composeDraft, setComposeDraft] = useState(null);
   const [replyDraft, setReplyDraft] = useState(null);
   const [draftNotice, setDraftNotice] = useState("");
+  const [layout, setLayout] = useListLayout("inbox");
 
   useEffect(() => {
     if (requestedSegment && requestedSegment !== segment) {
@@ -668,6 +671,7 @@ function InboxPage() {
           onSelect={chooseSegment}
         />
         <QuickFilterMenu value={quickFilter} onChange={chooseQuickFilter} />
+        <ListLayoutToggle layout={layout} onChange={setLayout} label="Inbox" />
       </div>
       {items.length ? (
         <div className="mt-2 flex items-center justify-between gap-3">
@@ -798,8 +802,14 @@ function InboxPage() {
             <span className="font-mono text-[11px] text-muted-foreground">1</span>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">The message you picked on Today.</p>
-          <ul className="mt-3 border-t border-border/60">
+          <ul
+            className={cn(
+              "mt-3",
+              layout === "grid" ? "grid gap-3 sm:grid-cols-2" : "border-t border-border/60"
+            )}
+          >
             <InboxRow
+              layout={layout}
               mail={view.pinned}
               folders={view.folders ?? []}
               open={openId === view.pinned.id}
@@ -830,10 +840,16 @@ function InboxPage() {
               <span className="font-mono text-[11px] text-muted-foreground">{rows.length}</span>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">{section.note}</p>
-            <ul className="mt-3 border-t border-border/60">
+            <ul
+              className={cn(
+                "mt-3",
+                layout === "grid" ? "grid gap-3 sm:grid-cols-2" : "border-t border-border/60"
+              )}
+            >
               {rows.map((mail) => (
                 <InboxRow
                   key={mail.id}
+                  layout={layout}
                   mail={mail}
                   folders={view.folders ?? []}
                   open={openId === mail.id}

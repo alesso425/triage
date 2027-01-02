@@ -2,9 +2,10 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Check, Pencil, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import { renameFolder, setFocusedMailbox } from "@/lib/server-fns";
 
-export default function FolderRow({ folder, onRenamed }) {
+export default function FolderRow({ folder, layout = "list", onRenamed }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(folder.name);
   const [saving, setSaving] = useState(false);
@@ -48,7 +49,13 @@ export default function FolderRow({ folder, onRenamed }) {
   const rules = folder.rules ?? [];
 
   return (
-    <li className="py-3.5">
+    <li
+      className={cn(
+        layout === "grid"
+          ? "rounded-2xl border border-border/60 bg-card p-4"
+          : "py-3.5"
+      )}
+    >
       <div className="flex items-center gap-3">
         {editing ? (
           <>

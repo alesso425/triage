@@ -3,6 +3,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import FolderRow from "@/components/folders/FolderRow";
+import ListLayoutToggle from "@/components/layout/ListLayoutToggle";
+import useListLayout from "@/hooks/use-list-layout";
 import { getFolders } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_site/folders/")({
@@ -11,6 +13,7 @@ export const Route = createFileRoute("/_site/folders/")({
 });
 
 function FoldersPage() {
+  const [layout, setLayout] = useListLayout("folders");
   const [accounts, setAccounts] = useState([]);
   const [folders, setFolders] = useState([]);
   const [refreshing, setRefreshing] = useState(false);
@@ -40,18 +43,21 @@ function FoldersPage() {
         <h1 className="font-display text-[42px] leading-none tracking-tight md:text-[52px]">
           Folders
         </h1>
-        <button
-          type="button"
-          onClick={refresh}
-          disabled={refreshing}
-          className="mt-1.5 inline-flex shrink-0 items-center gap-2 rounded-full border border-border/70 bg-card px-3.5 py-2 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
-        >
-          <RefreshCw
-            className={cn("h-3.5 w-3.5", refreshing && "animate-spin")}
-            strokeWidth={2}
-          />
-          {refreshing ? "Refreshing" : "Refresh"}
-        </button>
+        <div className="mt-1.5 flex shrink-0 items-center gap-2">
+          <ListLayoutToggle layout={layout} onChange={setLayout} label="Folders" />
+          <button
+            type="button"
+            onClick={refresh}
+            disabled={refreshing}
+            className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-card px-3.5 py-2 text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+          >
+            <RefreshCw
+              className={cn("h-3.5 w-3.5", refreshing && "animate-spin")}
+              strokeWidth={2}
+            />
+            {refreshing ? "Refreshing" : "Refresh"}
+          </button>
+        </div>
       </div>
       <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground">
         Open any folder to read it as its own inbox, or rename one — changes are applied to that
@@ -75,12 +81,29 @@ function FoldersPage() {
               </span>
             </div>
 
-            <ul className="mt-4 divide-y divide-border/60 border-y border-border/60">
+            <ul
+              className={cn(
+                "mt-4",
+                layout === "grid"
+                  ? "grid gap-3 sm:grid-cols-2"
+                  : "divide-y divide-border/60 border-y border-border/60"
+              )}
+            >
               {owned.map((folder) => (
-                <FolderRow key={folder.id} folder={folder} onRenamed={load} />
+                <FolderRow
+                  key={folder.id}
+                  folder={folder}
+                  layout={layout}
+                  onRenamed={load}
+                />
               ))}
               {owned.length === 0 ? (
-                <li className="py-8 text-center text-[13px] text-muted-foreground">
+                <li
+                  className={cn(
+                    "py-8 text-center text-[13px] text-muted-foreground",
+                    layout === "grid" && "rounded-2xl border border-dashed border-border"
+                  )}
+                >
                   No folders chosen for this mailbox yet.
                 </li>
               ) : null}

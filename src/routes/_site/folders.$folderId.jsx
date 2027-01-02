@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, ExternalLink } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { receivedLabel } from "@/lib/format-date";
+import ListLayoutToggle from "@/components/layout/ListLayoutToggle";
+import useListLayout from "@/hooks/use-list-layout";
 import { getFolderInbox } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_site/folders/$folderId")({
@@ -11,6 +14,7 @@ export const Route = createFileRoute("/_site/folders/$folderId")({
 
 function FolderInboxPage() {
   const { folderId } = Route.useParams();
+  const [layout, setLayout] = useListLayout("folder-messages");
   const [state, setState] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -50,14 +54,33 @@ function FolderInboxPage() {
         <h1 className="font-display text-[42px] leading-none tracking-tight md:text-[52px]">
           {state.folder.name}
         </h1>
-        <span className="font-mono text-[11px] text-muted-foreground">
-          {state.total} {state.total === 1 ? "message" : "messages"}
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="font-mono text-[11px] text-muted-foreground">
+            {state.total} {state.total === 1 ? "message" : "messages"}
+          </span>
+          {state.items.length > 0 ? (
+            <ListLayoutToggle layout={layout} onChange={setLayout} label="Folder messages" />
+          ) : null}
+        </div>
       </div>
 
-      <ul className="mt-8 divide-y divide-border/60 border-y border-border/60">
+      <ul
+        className={cn(
+          "mt-8",
+          layout === "grid"
+            ? "grid gap-3 sm:grid-cols-2"
+            : "divide-y divide-border/60 border-y border-border/60"
+        )}
+      >
         {state.items.map((mail) => (
-          <li key={mail.id} className="py-4">
+          <li
+            key={mail.id}
+            className={cn(
+              layout === "grid"
+                ? "rounded-2xl border border-border/60 bg-card p-4"
+                : "py-4"
+            )}
+          >
             <div className="flex items-baseline gap-3">
               <p className="truncate text-sm font-medium">{mail.from_name}</p>
               <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">

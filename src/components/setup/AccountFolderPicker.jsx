@@ -58,6 +58,14 @@ export default function AccountFolderPicker({ account, value, onChange, disabled
     (name) => !value.newFolders.some((item) => item.toLowerCase() === name.toLowerCase())
   );
 
+  // "Visible" is the list shown right here, so this never reaches a folder the
+  // visitor can't see.
+  const visibleIds = folders.map((folder) => folder.id);
+  const allVisibleSelected =
+    visibleIds.length > 0 && visibleIds.every((id) => value.existing.includes(id));
+  const selectVisible = () =>
+    onChange({ ...value, existing: [...new Set([...value.existing, ...visibleIds])] });
+
   return (
     <section className="mt-10">
       <div className="flex items-baseline justify-between gap-3">
@@ -73,9 +81,21 @@ export default function AccountFolderPicker({ account, value, onChange, disabled
         <p role="status" className="mt-2 text-xs text-muted-foreground">Folder settings are saved and will be available when this mailbox responds again.</p>
       ) : null}
 
-      <p className="mt-2 text-[12px] uppercase tracking-[0.14em] text-muted-foreground">
-        Already in this mailbox
-      </p>
+      <div className="mt-2 flex items-baseline justify-between gap-3">
+        <p className="text-[12px] uppercase tracking-[0.14em] text-muted-foreground">
+          Already in this mailbox
+        </p>
+        {folders.length > 0 ? (
+          <button
+            type="button"
+            disabled={disabled || allVisibleSelected}
+            onClick={selectVisible}
+            className="shrink-0 text-[11px] text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-foreground disabled:opacity-40"
+          >
+            Select visible folders
+          </button>
+        ) : null}
+      </div>
       <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
         {folders.map((folder) => {
           const active = value.existing.includes(folder.id);

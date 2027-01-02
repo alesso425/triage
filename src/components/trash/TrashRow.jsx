@@ -1,9 +1,17 @@
 import { RotateCcw } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { receivedLabel } from "@/lib/format-date";
 
-export default function TrashRow({ item, busy, onRestore }) {
+export default function TrashRow({ item, layout = "list", busy, onRestore }) {
   return (
-    <li className="flex items-start gap-4 border-b border-border/60 py-4">
+    <li
+      className={cn(
+        "flex items-start gap-4",
+        layout === "grid"
+          ? "rounded-2xl border border-border/60 bg-card p-4"
+          : "border-b border-border/60 py-4"
+      )}
+    >
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-3">
           <p className="truncate text-sm font-medium">{item.from_name || item.from_email}</p>

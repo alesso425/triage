@@ -21,6 +21,7 @@ const CHIPS = {
 export default function InboxRow({
   mail,
   folders,
+  layout = "list",
   open,
   busy,
   selectable = true,
@@ -40,7 +41,15 @@ export default function InboxRow({
   const bucket = mail.bucket || "unsorted";
 
   return (
-    <li id={`mail-${mail.id}`} className={cn("border-b border-border/60", open && "bg-card")}>
+    <li
+      id={`mail-${mail.id}`}
+      className={cn(
+        layout === "grid"
+          ? "rounded-2xl border border-border/60 bg-card px-4"
+          : "border-b border-border/60",
+        open && layout === "list" && "bg-card"
+      )}
+    >
       <div className="flex items-start gap-3">
         {selectable ? (
           <input

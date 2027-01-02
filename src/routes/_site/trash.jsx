@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { cn } from "@/lib/utils";
 import TrashRow from "@/components/trash/TrashRow";
+import ListLayoutToggle from "@/components/layout/ListLayoutToggle";
+import useListLayout from "@/hooks/use-list-layout";
 import { getTrash, restoreTrashedMessage } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_site/trash")({
@@ -9,6 +12,7 @@ export const Route = createFileRoute("/_site/trash")({
 });
 
 function TrashPage() {
+  const [layout, setLayout] = useListLayout("trash");
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
@@ -45,9 +49,16 @@ function TrashPage() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <h1 className="font-display text-[42px] leading-none tracking-tight md:text-[52px]">
-        Trash
-      </h1>
+      <div className="flex items-start justify-between gap-4">
+        <h1 className="font-display text-[42px] leading-none tracking-tight md:text-[52px]">
+          Trash
+        </h1>
+        {items.length > 0 ? (
+          <div className="mt-1.5">
+            <ListLayoutToggle layout={layout} onChange={setLayout} label="Trash" />
+          </div>
+        ) : null}
+      </div>
       <p className="mt-3 text-sm text-muted-foreground">
         The last 15 messages you deleted, newest first. Put one back and it returns to your inbox,
         in Triage and in your mailbox.
@@ -78,11 +89,19 @@ function TrashPage() {
             <h2 className="text-sm font-medium tracking-tight">Deleted messages</h2>
             <span className="font-mono text-[11px] text-muted-foreground">{items.length}</span>
           </div>
-          <ul className="mt-3 border-t border-border/60">
+          <ul
+            className={cn(
+              "mt-3",
+              layout === "grid"
+                ? "grid gap-3 sm:grid-cols-2"
+                : "border-t border-border/60"
+            )}
+          >
             {items.map((item) => (
               <TrashRow
                 key={item.id}
                 item={item}
+                layout={layout}
                 busy={busyId === item.id}
                 onRestore={restore}
               />

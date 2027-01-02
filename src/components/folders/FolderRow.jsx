@@ -67,6 +67,8 @@ export default function FolderRow({ folder, layout = "list", onRenamed }) {
                 if (event.key === "Escape") setEditing(false);
               }}
               autoFocus
+              aria-label={`New name for ${folder.name}`}
+              placeholder="Folder name"
               className="h-9 flex-1 rounded-lg border-border/70 bg-card text-sm"
             />
             <button
@@ -122,9 +124,10 @@ export default function FolderRow({ folder, layout = "list", onRenamed }) {
                 type="button"
                 onClick={startEdit}
                 aria-label={`Rename ${folder.name}`}
-                className="shrink-0 rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/70 bg-card px-2.5 py-1 text-[11px] leading-none text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
               >
-                <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <Pencil className="h-3 w-3" strokeWidth={1.75} />
+                Rename
               </button>
             )}
           </>

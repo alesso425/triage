@@ -13,6 +13,7 @@ import {
   loadFolders,
   loadSetup,
   providerFolders,
+  refreshSourceFolders,
   saveFocus,
   sortGmailFirst,
   tintFor,
@@ -47,7 +48,7 @@ export const getOAuthSetup = async () => ({
 
 export const renameFolder = async ({ data, context }) => {
     const base44 = visitorClient(context.getBase44());
-    const record = await base44.asServiceRole.entities.MailFolder.get(data.id);
+    let record = await base44.asServiceRole.entities.MailFolder.get(data.id);
     const nextName = data.name.trim();
     if (!nextName || nextName === record.name) return record;
     if (record.name.toLowerCase() === "archive" || nextName.toLowerCase() === "archive") {
@@ -55,6 +56,16 @@ export const renameFolder = async ({ data, context }) => {
     }
 
     const source = record.source || "outlook";
+
+    // A folder picked before its provider id was recorded is still renamable:
+    // the repair pass matches it to the mailbox's own folder by name first.
+    if (!record.external_id && !source.startsWith("imap:")) {
+      const entry = await getSourceEntry(base44, source);
+      if (entry) {
+        await refreshSourceFolders(base44, entry);
+        record = await base44.asServiceRole.entities.MailFolder.get(data.id);
+      }
+    }
 
     if (source.startsWith("imap:")) {
       const entry = await getSourceEntry(base44, source);
